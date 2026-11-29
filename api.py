@@ -102,9 +102,6 @@ app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=Fal
                    allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Content-Type", "x-admin-token"])
 
 
-# --------------------------------------------------------------------------- #
-# Helpers
-# --------------------------------------------------------------------------- #
 def _category_label(label: str) -> str:
     """'🤖 AI & Data Science' -> 'AI & Data Science'."""
     return re.sub(r"^[^\w]+", "", label).strip()

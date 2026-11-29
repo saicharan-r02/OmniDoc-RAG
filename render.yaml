@@ -3,7 +3,6 @@ services:
     name: omnidoc-rag
     runtime: python
     healthCheckPath: /api/health
-    # Python deps (CPU-only torch) + the Vite/React build. Node and npm ship with Render's Python runtime.
     buildCommand: >-
       pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu &&
       pip install --no-cache-dir -r requirements.txt &&
