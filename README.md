@@ -1,381 +1,220 @@
-# 🎓 OmniDoc-RAG
+# OmniDoc-RAG
 
-> **Grounded Academic Assistant for 38+ Engineering Disciplines**  
-> A high-performance Retrieval-Augmented Generation (RAG) system featuring a production **FastAPI** backend, a responsive **Glassmorphic Web Interface**, and persistent **ChromaDB** retrieval powered by **Groq Cloud** with automatic model cascading and optional local **Ollama** inference.
+> **A study assistant for engineering students.** It is built from your course material: ask about any topic and get an exam-ready explanation, with the file and page behind every point.
 
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-fc5203.svg)](https://www.trychroma.com/)
-[![Groq](https://img.shields.io/badge/LLM-Groq%20Cloud-f55036.svg)](https://groq.com/)
-[![Render](https://img.shields.io/badge/Deployed-Render-46E3B7.svg?logo=render&logoColor=white)](https://omnidoc-rag.onrender.com/)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
-
-🔗 **Live Production Demo**: [https://omnidoc-rag.onrender.com/](https://omnidoc-rag.onrender.com/)
+FastAPI + ChromaDB backend, a Vite + React interface, and **NVIDIA NIM** models (Nemotron 3 Ultra, Lightning, Bolt and Laguna) with automatic fallback.
 
 ---
 
-## 📌 Table of Contents
-- [Problem & Solution](#-problem--solution)
-- [Key Features](#-key-features)
-- [System Architecture](#-system-architecture)
-- [Screenshots](#-screenshots)
-- [Project Directory Structure](#-project-directory-structure)
-- [Subject Coverage & Dataset](#-subject-coverage--dataset)
-- [API Endpoints](#-api-endpoints)
-- [Local Quickstart](#-local-quickstart)
-- [Ingestion & Vector DB Management](#-ingestion--vector-db-management)
-- [Render Cloud Deployment](#-render-cloud-deployment)
-- [Configuration Reference](#-configuration-reference)
-- [Testing](#-testing)
+## What changed in v3
+
+| Area | Before | Now |
+|---|---|---|
+| LLM | Groq (`langchain-groq`) | **NVIDIA NIM** through its OpenAI-compatible API, no LangChain at runtime |
+| Interface | One 36 KB `index.html` plus Streamlit | **Vite + React** study notebook (`frontend/`), Streamlit removed. No chat bubbles, no model names, no API key field, no index statistics |
+| Search | Case-sensitive substring match, first N rows returned | **Hybrid retrieval**: semantic (MiniLM embeddings) + BM25 keyword scoring, fused with Reciprocal Rank Fusion |
+| Streaming | Whole answer collected, then sent | **True token streaming** with heartbeat and cancel on disconnect |
+| Answers | One long template string | Chat-format prompt, `[S1]` citations, question-type aware structure |
+| API key | Written into `os.environ` (shared between users) | Lives only on the server (`NVIDIA_API_KEY`). Students never see or enter it |
+
+### Why answers are better
+
+1. **Real semantic retrieval.** The old pipeline named its results "semantic" but never embedded the query. It only ran `$contains` lookups, which are case sensitive ("osi" missed "OSI") and return rows in storage order, not by relevance. v3 embeds the query with the same model used at ingestion (`all-MiniLM-L6-v2`), searches the vectors, runs a separate keyword search with BM25 scoring, and merges both rankings.
+2. **Cited answers.** Retrieved passages are numbered `[S1]`, `[S2]`... and the model cites them. The UI turns each citation into a clickable chip that opens the exact passage, file name and page or slide.
+3. **Better prompt.** Answers lead with the answer, then adapt to the question: definition, 10-mark explanation, comparison table, "list all", algorithm steps, code with output, numerical working. Key terms are bolded (the UI highlights them) and one `Exam tip` is added when it helps.
+4. **Follow-up aware.** "Explain the fourth one" is rewritten into a standalone search query using the chat history before retrieval.
+5. **Honest gaps.** If the notes only partly cover a question, the answer says which part is missing. If they do not cover it at all, the model is not called and the student is pointed to the right subject.
+6. **Notes only by default.** Set `features.notes_only: false` in `config.yaml` to let answers add a short, clearly labelled "Beyond your notes" section.
+7. **Nothing technical reaches students.** Model names, fallbacks, reasoning text, retrieval scores and API errors stay in the server log. Failures are shown as plain messages such as "The assistant is getting a lot of questions right now."
 
 ---
 
-## 🎯 Problem & Solution
-
-* **The Problem:** Engineering students study from fragmented materials — faculty lecture slides (`.pptx`), textbooks (`.pdf`), lab manuals (`.docx`), and scanned handwritten notes across 38+ subjects. Finding accurate, curriculum-specific answers during exam prep is slow and keyword search lacks semantic understanding.
-* **The Solution:** **OmniDoc-RAG** indexes 390+ course files (36,000+ chunks) into a subject-partitioned vector store. Using semantic retrieval, anti-hallucination relevance gating, and subject-scoped acronym expansion, it produces structured, exam-grade explanations strictly grounded in course notes.
-
----
-
-## ✨ Key Features
-
-- **🌐 Production Web Interface:** Dark-mode glassmorphic single-page application (`frontend/index.html`) featuring:
-  - Subject selector grouped by academic department (AI, Networks, Core CS, Management).
-  - Real-time token streaming using **Server-Sent Events (SSE)**.
-  - Interactive sample questions and markdown rendering with code highlighting.
-  - Settings modal for custom Groq API key configuration and engine selection.
-  - Responsive sidebar with persistent local chat history.
-- **⚡ Dual Serving Architecture:**
-  - **FastAPI (`api.py`):** Production REST API with SSE streaming, static asset serving, and memory-optimized lifecycle.
-  - **Streamlit (`app.py`):** Alternative desktop-friendly UI for local testing.
-- **🛡️ Anti-Hallucination Relevance Gate:** Validates retrieved chunks against the active subject before calling the LLM. If a student asks an out-of-scope question (e.g., asking *DevOps* questions under *Java*), the system detects the domain mismatch and suggests the correct subject.
-- **🔤 Subject-Scoped Acronym Expansion:** Disambiguates short acronyms based on context (e.g., `CN` in *Computer Networks* → *Computer Networks*, while `CN` in *Software Testing* → *Control Flow Graph*).
-- **🔄 Auto-Cascading Model Fallback Pool:** Connects to Groq Cloud and automatically cascades down available models (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `openai/gpt-oss-120b`, `qwen/qwen3.6-27b`, etc.) if rate limits or outages occur, with optional fallback to local **Ollama** (`llama3.2`).
-- **📄 Multi-Format Ingestion with OCR:** Extracts content from digital PDFs, DOCX, PPTX slides, and scanned image PDFs using **RapidOCR / Tesseract**.
-
----
-
-## 🏛️ System Architecture
+## Architecture
 
 ```text
-                                  ┌────────────────────────┐
-                                  │   Browser Frontend     │
-                                  │  (Glassmorphic HTML/JS)│
-                                  └───────────┬────────────┘
-                                              │ HTTP / SSE
-                                              ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 FastAPI Backend (api.py)                               │
-│                                                                                        │
-│   ┌─────────────────────┐       ┌──────────────────────┐       ┌───────────────────┐   │
-│   │  /api/health        │       │  /api/subjects       │       │  /api/chat (SSE)  │   │
-│   └─────────────────────┘       └──────────────────────┘       └─────────┬─────────┘   │
-└──────────────────────────────────────────────────────────────────────────┼─────────────┘
-                                                                           │
-               ┌───────────────────────────────────────────────────────────┴─────────────────────────────┐
-               ▼                                                                                         ▼
-┌───────────────────────────────┐                                                       ┌───────────────────────────────┐
-│     Retrieval Pipeline        │                                                       │      LLM Client Pipeline      │
-│                               │                                                       │                               │
-│  1. Query Expansion           │                                                       │  1. Exam Prompt Formatting    │
-│     (Acronym Resolution)      │                                                       │  2. Groq Cloud Inference      │
-│  2. ChromaDB Dense Search     │ ────── [ Relevance Gate: Context Checked ] ─────────► │     (Cascading Model Pool)    │
-│     (all-MiniLM-L6-v2)        │                                                       │  3. Optional Ollama Fallback  │
-│  3. Subject Scope Filtering   │                                                       │  4. Token-by-Token SSE Stream │
-└──────────────┬────────────────┘                                                       └───────────────────────────────┘
-               │
-               ▼
-┌───────────────────────────────┐
-│     Vector Database           │
-│   (ChromaDB: 36K+ Chunks)     │
-│   Local / Cloud PDF_db.zip    │
-└───────────────────────────────┘
+Browser (React, Vite)
+   │  POST /api/chat  (Server-Sent Events)
+   ▼
+FastAPI  api.py ── rate limit ── src/rag/pipeline.py
+                                     │
+        ┌────────────────────────────┼─────────────────────────────┐
+        ▼                            ▼                             ▼
+ follow-up rewrite           hybrid retrieval                 answer + suggestions
+ (small fast model)          src/retrieval/retriever.py       src/llm/llm_client.py
+                             1. expand_query (acronyms)        NVIDIA NIM, model chain:
+                             2. dense search  (ChromaDB)       Ultra → Lightning → Bolt → Laguna
+                             3. keyword search + BM25          circuit breaker, retries,
+                             4. RRF fusion, de-duplication     reasoning kept separate
+                             5. relevance gate
 ```
 
----
+Events streamed to the browser: `status`, `sources`, `token`, `reset`, `followups`, `error`, `done`. Model, fallback and reasoning events are used inside the server only.
 
-## 📸 Screenshots
-
-### 🧠 Machine Learning — Subject Context & Smart Suggestions
-![Machine Learning Subject Selected](assets/ml-subject.png)
-*Selecting Machine Learning dynamically loads subject-specific sample questions ("How many types of ML?", "Explain supervised vs unsupervised", "What is overfitting?") — giving students an instant launchpad grounded in their course notes.*
-
-### ⚡ Neural Networks & Deep Learning — Detailed Exam-Ready Response
-![Deep Learning Grounded Response](assets/dl-response.png)
-*A detailed, curriculum-grounded answer on activation functions — complete with definitions, comparisons (Sigmoid vs Hard-Limiter), and an **Exam Tip** section extracted directly from course notes.*
-
-### 🗂️ Persistent Chat History Sidebar
-![Chat History Panel](assets/chat-history.png)
-*The History tab tracks all chat sessions with subject labels and timestamps — making it easy to revisit previous study sessions without losing context.*
-
-### 🌐 Computer Networks — Step-by-Step OSI Model Response
-![Grounded OSI Model Response](docs/screenshots/result.png)
-*A grounded, structured breakdown of all 7 OSI layers streamed live via Server-Sent Events — each layer explained with definitions, key points, and role in the network stack, sourced from CN course notes.*
-
-### 🛡️ Anti-Hallucination Relevance Gate
-![Relevance Gate Safeguard](docs/screenshots/relevance-gate.png)
-*Domain mismatch protection in action: asking cloud/DevOps questions under "Java Programming" is caught by the Relevance Gate, preventing hallucinations and guiding the student to the correct subject.*
-
----
-
-## 📂 Project Directory Structure
+## Project layout
 
 ```text
 OmniDoc-RAG/
-├── api.py                      # Production FastAPI server & SSE endpoints
-├── app.py                      # Local Streamlit interface
-├── main.py                     # CLI entrypoint for app, ingestion, and tests
-├── config.yaml                 # Central application, model & database configuration
-├── render.yaml                 # Infrastructure-as-code for Render cloud deployment
-├── requirements.txt            # Python dependencies
-├── packages.txt                # Linux system dependencies for cloud build
-├── PDF_db.zip                  # Compressed vector database archive
-├── create_db_zip.py            # Utility script to package ChromaDB into ZIP
-├── .env.example                # Template for environment variables
-├── .gitignore                  # Git exclusion rules
-│
-├── assets/                     # README showcase screenshots (new outputs)
-│   ├── ml-subject.png          # Machine Learning subject context view
-│   ├── dl-response.png         # Deep Learning exam-ready response
-│   └── chat-history.png        # Persistent chat history sidebar
-│
-├── docs/                       # Project documentation & visual assets
-│   └── screenshots/            # Full application screenshot set
-│       ├── home.png            # Main landing interface
-│       ├── workflow.png        # Interactive subject selection
-│       ├── result.png          # Streamed academic response (CN OSI model)
-│       ├── relevance-gate.png  # Anti-hallucination domain guard
-│       └── dashboard.png       # Settings & status modal
-│
-├── frontend/                   # Production Web Client
-│   └── index.html              # Modern glassmorphism UI (HTML5, CSS3, Vanilla JS)
-│
-├── src/                        # Modular Core Python Package
-│   ├── __init__.py
-│   ├── ingestion/              # Document extraction (PDF, DOCX, PPTX, OCR)
-│   │   ├── __init__.py
-│   │   └── loader.py
-│   ├── chunking/               # Text chunking & subject enrichment
-│   │   ├── __init__.py
-│   │   └── chunker.py
-│   ├── embeddings/             # SentenceTransformers embedding generator
-│   │   ├── __init__.py
-│   │   └── embedder.py
-│   ├── vectordb/               # ChromaDB PersistentClient & cloud ZIP loader
-│   │   ├── __init__.py
-│   │   └── vector_store.py
-│   ├── retrieval/              # Query expansion, search & relevance gate
-│   │   ├── __init__.py
-│   │   └── retriever.py
-│   ├── prompts/                # Structured academic prompt templates
-│   │   ├── __init__.py
-│   │   └── prompt_templates.py
-│   ├── llm/                    # Groq API client with auto-cascading fallback & Ollama
-│   │   ├── __init__.py
-│   │   └── llm_client.py
-│   ├── api/                    # Programmatic query routes
-│   │   ├── __init__.py
-│   │   └── routes.py
-│   └── utils/                  # Subject metadata, sample queries & helpers
-│       ├── __init__.py
-│       └── helpers.py
-│
-├── PDF_Data/                   # Raw course materials (38+ subject subfolders)
-├── pdf_db/                     # Local ChromaDB persistent storage
-├── chat_history_sessions/      # Local chat session storage (.json)
-├── tests/                      # Automated unit test suite
-│   ├── __init__.py
-│   └── test_app.py
-└── logs/                       # Application runtime logs
-    └── app.log
+├── api.py                  FastAPI server, SSE streaming, serves frontend/dist
+├── main.py                 CLI: serve (default), ingest, test
+├── config.yaml             models, engine profiles, retrieval and limits
+├── render.yaml             Render blueprint (Python + Node build)
+├── requirements.txt
+├── frontend/               Vite + React app
+│   ├── src/components/     Sidebar, Composer, Message, Sources, SubjectPicker, Preferences...
+│   ├── src/hooks/          useChat (streaming state machine), useSettings
+│   ├── src/lib/            SSE client, markdown helpers, storage
+│   ├── src/styles/         design tokens and CSS
+│   └── tests/              Node tests for the helpers
+├── src/
+│   ├── llm/                NVIDIA client
+│   ├── retrieval/          hybrid retriever and relevance gate
+│   ├── rag/                pipeline (retrieve, gate, answer, suggest)
+│   ├── prompts/            system prompt and message builders
+│   ├── vectordb/           ChromaDB wrapper, Postgres + pgvector store (pg_store.py)
+│   ├── ingestion/ chunking/ embeddings/ utils/ api/
+└── tests/                  Python tests
 ```
 
 ---
 
-## 📚 Subject Coverage & Dataset
+## Quick start
 
-The vector store indexes **38+ courses** spanning 4 core academic categories:
+> Step-by-step from the unzipped folder to a running app, including Windows commands and troubleshooting: **[SETUP.md](SETUP.md)**. Run `python scripts/check_setup.py` at any time to see what is still missing.
 
-| Category | Courses Covered |
-|:---|:---|
-| **🤖 AI & Data Science** | Artificial Intelligence (AI), Machine Learning (ML), Deep Learning & Neural Networks (NNDL), Natural Language Processing (NLP), Reinforcement Learning (RL), Semantic Web, Data Preparation & Pattern Mining (DPPM), AI-NLP Lab, ML Lab. |
-| **🔐 Networks & Security** | Computer Networks (CN), Cryptography & Network Security (CNS), Cloud Computing, Social Network Analysis (SNA), CN Lab, CNS Lab. |
-| **💻 Core CS & Systems** | Operating Systems (OS), Database Management Systems (DBMS), Compiler Design (CD), Design & Analysis of Algorithms (DAA), Computer Organization & Architecture (COA), Formal Languages & Automata Theory (FLAT), Data Structures, Discrete Mathematics (DM), DBMS Lab. |
-| **🛠️ Software, Management & Electives** | DevOps & DevOps Lab, Software Engineering (SE), Software Testing Methodologies (STM), Java & Java Lab, Python Programming (PP), Principles of Economics (POE), Business Economics & Financial Analysis (BEFA), Management Science & Financial Accounting (MSF), Organizational Behaviour (OB), Total Quality Management (TQM), Web Programming (WP), Advanced Communication Skills (ACS Lab). |
 
----
+You need Python 3.10+, Node.js 18+ (20 recommended) and an NVIDIA API key from <https://build.nvidia.com>.
 
-## 🔌 API Endpoints
-
-The FastAPI application (`api.py`) exposes the following endpoints:
-
-| Endpoint | Method | Description |
-|:---|:---:|:---|
-| `/` | `GET` | Serves the single-page frontend application (`frontend/index.html`). |
-| `/static/*` | `GET` | Serves static assets from the `frontend/` directory. |
-| `/api/health` | `GET` | Health check returning chunk count, subject count, model list, and Groq status. |
-| `/api/subjects` | `GET` | Returns all 38+ subjects grouped by category with metadata and sample questions. |
-| `/api/chat` | `POST` | Streams token-by-token LLM responses via Server-Sent Events (`text/event-stream`). |
-
-### Example Chat Request:
-```bash
-curl -X POST "http://localhost:10000/api/chat" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "question": "What is the Bellman-Ford algorithm and what is its time complexity?",
-    "subject": "Design and Analysis of Algorithms",
-    "chat_history": "",
-    "engine": "Auto Cascading Pool"
-  }'
-```
-
----
-
-## 🚀 Local Quickstart
-
-### 1. Clone & Setup Environment
 ```bash
 git clone https://github.com/saicharan-r02/OmniDoc-RAG.git
 cd OmniDoc-RAG
 
+# 1. Python
 python -m venv .venv
-# On Windows:
-.venv\Scripts\activate
-# On Linux/macOS:
-source .venv/bin/activate
-
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+
+# 2. Key (server side only)
+cp .env.example .env                 # then set NVIDIA_API_KEY=nvapi-...
+
+# 3. Frontend
+cd frontend && npm install && npm run build && cd ..
+
+# 4. Run
+python api.py                        # open http://localhost:10000
 ```
 
-### 2. Configure Environment Variables
-Copy `.env.example` to `.env` and configure your keys:
-```bash
-cp .env.example .env
-```
-Inside `.env`:
-```env
-GROQ_API_KEY=gsk_your_groq_api_key_here
-OLLAMA_BASE_URL=http://localhost:11434
-```
-
-### 3. Launch the Application
-
-* **Option A: Production FastAPI + Web UI (Recommended)**
-  ```bash
-  python api.py
-  ```
-  Open **`http://localhost:10000`** in your browser.
-
-* **Option B: Local Streamlit UI**
-  ```bash
-  streamlit run app.py
-  # OR
-  python main.py --mode app
-  ```
-  Open **`http://localhost:8501`** in your browser.
-
----
-
-## 📥 Ingestion & Vector DB Management
-
-To ingest new documents or rebuild the vector index from raw files in `PDF_Data/`:
+### Development with hot reload
 
 ```bash
-# Incremental ingestion (only processes new files):
-python main.py --mode ingest
-
-# Rebuild an entire specific subject:
-python main.py --mode ingest --subject "Computer Networks" --rebuild
-
-# Full rebuild of the entire database:
-python main.py --mode ingest --rebuild
+python api.py                        # terminal 1: API on :10000
+cd frontend && npm run dev           # terminal 2: UI on http://localhost:5173 (proxies /api)
 ```
 
-### Packaging Vector DB for Cloud Deployments
-To package your indexed ChromaDB directory for cloud deployment without committing gigabytes to Git:
+The vector database is not part of the repository. Keep your existing `pdf_db/` folder next to `api.py`, or set `VECTOR_DB_URL` to a download link for `PDF_db.zip`.
+
+## Database
+
+By default the notes live in a local ChromaDB folder (`pdf_db/`). To keep them in a hosted **PostgreSQL + pgvector** database instead (Neon or Supabase), set `DATABASE_URL` in `.env` and run the one-time copy:
+
 ```bash
-python create_db_zip.py
+python scripts/migrate_chroma_to_pgvector.py
 ```
-This generates `PDF_db.zip` (compressed archive of `./pdf_db/chromadb`).
 
----
+The data then survives redeploys and `PDF_db.zip` is no longer needed. Remove `DATABASE_URL` to go back to the folder. Full steps, provider limits and the schema are in [docs/DATABASE.md](docs/DATABASE.md).
 
-## ☁️ Render Cloud Deployment
+## Configuration
 
-The repository includes a ready-to-deploy [`render.yaml`](file:///c:/OmniDoc-RAG/render.yaml) blueprint:
-
-1. **Push your repository to GitHub.**
-2. **Create a new Web Service on [Render](https://render.com).**
-3. Select **Python** runtime and configure:
-   - **Build Command:**
-     ```bash
-     pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r requirements.txt
-     ```
-   - **Start Command:**
-     ```bash
-     python api.py
-     ```
-4. **Add Environment Variables in Render Dashboard:**
-   - `GROQ_API_KEY`: Your Groq Cloud API key.
-   - `VECTOR_DB_URL`: *(Optional)* Direct download link (Google Drive / S3 / GitHub Release) to `PDF_db.zip` if hosting the DB remotely.
-   - `OMP_NUM_THREADS`: `1`
-   - `MKL_NUM_THREADS`: `1`
-   - `TOKENIZERS_PARALLELISM`: `false`
-   - `PYTHONUNBUFFERED`: `1`
-
----
-
-## ⚙️ Configuration Reference
-
-All RAG hyperparameters are centralized in [`config.yaml`](file:///c:/OmniDoc-RAG/config.yaml):
+Everything lives in [`config.yaml`](config.yaml). The NVIDIA section:
 
 ```yaml
-app:
-  name: "OmniDoc AI"
-  version: "2.0.0"
-
-database:
-  persist_directory: "./pdf_db/chromadb"
-  collection_name: "Document__C"
-  cloud_zip_path: "./PDF_db.zip"
-
-embeddings:
-  model_name: "all-MiniLM-L6-v2"
-  device: "cpu"
-
-chunking:
-  chunk_size: 1000
-  chunk_overlap: 200
-
-retrieval:
-  top_k: 12
-  min_context_length: 60
-  relevance_threshold: 0.25
-
 llm:
-  default_groq_model: "llama-3.3-70b-versatile"
-  available_groq_models:
-    - "llama-3.3-70b-versatile"
-    - "llama-3.1-8b-instant"
-    - "openai/gpt-oss-120b"
-    - "qwen/qwen3.6-27b"
-  default_ollama_model: "llama3.2:latest"
-  temperature: 0.0
+  base_url: "https://integrate.api.nvidia.com/v1"
+  api_key_env: "NVIDIA_API_KEY"
+  default_engine: "auto"
+  temperature: 0.2
+  max_tokens: 4096
+  models:
+    - id: "nvidia/nemotron-3-ultra-550b-a55b"        # deep
+    - id: "nvidia/nemotron-3.5-lightning-30b-a3b"    # balanced
+    - id: "nvidia/nemotron-3.5-bolt-e4b"             # fast
+    - id: "poolside/laguna-xs-2.1"                   # code
+  engines:
+    auto:     { models: [ultra, lightning, bolt, laguna] }   # tried in order
+    deep:     { models: [ultra, lightning, bolt] }
+    balanced: { models: [lightning, bolt, ultra] }
+    fast:     { models: [bolt, lightning] }
+    code:     { models: [laguna, ultra, lightning] }
 ```
 
----
+- **Model profiles.** The first model in a chain is tried first. On a rate limit, missing model, timeout or 5xx the next one takes over, and a failed model is skipped for `circuit_cooldown_seconds`. `llm.default_engine` picks the chain. Students are never shown this.
+- **Extra request fields.** If a model needs special parameters, add `extra_body: {...}` under it. They are merged into the request.
+- **Reasoning models.** Text sent as `reasoning_content`, `reasoning` or inline `<think>` tags is separated from the answer and discarded.
+- **Keys.** Only `NVIDIA_API_KEY` on the server is used. There is no key field in the interface.
+- **Offline fallback.** Set `llm.local_fallback.enabled: true` to fall back to a local Ollama server.
+- **Retrieval.** `retrieval.dense.enabled: false` runs keyword-only search, useful on servers with very little RAM (the embedding model needs roughly 400 MB).
+- **Public deployments.** `limits.requests_per_minute` rate-limits each client IP so a shared key cannot be drained.
 
-## 🧪 Testing
+## API
 
-Run the automated test suite to verify retrieval, relevance gating, and model fallback logic:
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/health` | GET | `{"status": "ok", "ready": true}`, nothing else |
+| `/api/subjects` | GET | Subjects by category with sample questions |
+| `/api/chat` | POST | Server-Sent Events stream |
+| `/api/admin/status` | GET | Owner diagnostics: chunk count, models, key and search status. Only works when `ADMIN_TOKEN` is set, sent as the `x-admin-token` header |
+
 ```bash
-python main.py --mode test
-# OR
-pytest tests/ -v
+curl -N -X POST http://localhost:10000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Explain the OSI model", "subject": "CN Notes", "history": []}'
 ```
 
----
+## Ingestion
 
-## 📜 License & Acknowledgments
+```bash
+python main.py --mode ingest                                      # new files only
+python main.py --mode ingest --subject "CN Notes" --rebuild       # one subject
+python main.py --mode ingest --rebuild                            # everything
+python create_db_zip.py                                           # package pdf_db for cloud hosting
+```
 
-- Built for engineering students and educators.
-- Powered by [FastAPI](https://fastapi.tiangolo.com/), [ChromaDB](https://www.trychroma.com/), [LangChain](https://www.langchain.com/), [Groq](https://groq.com/), and [SentenceTransformers](https://sbert.net/).
+Queries must use the same embedding model as ingestion. If you change `embeddings.model_name` in `config.yaml`, rebuild the database.
+
+## Deploy on Render
+
+`render.yaml` builds the Python dependencies and the React app in one service (Render's Python runtime includes Node and npm).
+
+1. Push the repo to GitHub and create a **Blueprint** or **Web Service** from it.
+2. Set `NVIDIA_API_KEY`. Set `VECTOR_DB_URL` if the vector database is hosted as a ZIP. Optionally set `ADMIN_TOKEN` to enable `/api/admin/status`.
+3. Deploy. Health check path: `/api/health`.
+
+After your first local `npm install`, commit `frontend/package-lock.json` and change `npm install` to `npm ci` in `render.yaml` for reproducible builds.
+
+## Testing
+
+```bash
+python main.py --mode test          # or: python -m unittest discover tests -v
+cd frontend && npm test             # helper tests (SSE parser, markdown, storage)
+```
+
+The Python suite covers the NVIDIA client against a local mock server (streaming, fallback, rate limits, mid-stream failure, reasoning separation), hybrid retrieval and the relevance gate with an in-memory ChromaDB stand-in, the pipeline, and the rate limiter.
+
+## Troubleshooting
+
+Students only see friendly messages, so use the server log or the admin endpoint to find the cause:
+
+```bash
+curl -H "x-admin-token: $ADMIN_TOKEN" https://your-app.onrender.com/api/admin/status
+```
+
+| Symptom | Fix |
+|---|---|
+| "The study assistant is not available right now" | `NVIDIA_API_KEY` is missing or rejected, or none of the configured models exist for the key. The log line starts with `LLM failure`; compare the model ids in `config.yaml` with <https://build.nvidia.com> |
+| "The assistant is getting a lot of questions" | NVIDIA rate limit on every model in the chain. Wait, or lower `limits.requests_per_minute` |
+| Admin status shows `dense_search: false` | `sentence-transformers` or `torch` failed to load. Check the log; keyword search keeps working |
+| Page says "The API is running" | Run `cd frontend && npm install && npm run build` |
+| Slow first answer after deploy | The embedding model loads in the background at start-up and the first request may wait for it |
+
+## License
+
+Built for engineering students and educators. Powered by FastAPI, ChromaDB, Sentence-Transformers, React, Vite and NVIDIA NIM.
