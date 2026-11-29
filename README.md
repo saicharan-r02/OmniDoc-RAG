@@ -112,6 +112,43 @@ cd frontend && npm run dev           # terminal 2: UI on http://localhost:5173 (
 
 The vector database is not part of the repository. Keep your existing `pdf_db/` folder next to `api.py`, or set `VECTOR_DB_URL` to a download link for `PDF_db.zip`.
 
+## Screenshots
+
+### Welcome screen — All Subjects
+![Home](docs/screenshots/home.png)
+
+### Subject picker
+![Subject Picker](docs/screenshots/workflow.png)
+
+### Machine Learning — Subject context & sample questions
+![ML Subject](assets/ml-subject.png)
+
+### Machine Learning — Exam-ready response with citations
+![ML Response](assets/ml-response.png)
+
+### Neural Networks & Deep Learning — Detailed response
+![DL Response](assets/dl-response.png)
+
+### DBMS — Normalization answer with sources
+![DBMS Response](assets/dbms-response.png)
+
+### Computer Networks — OSI model (all sources expanded)
+![CN OSI Result](docs/screenshots/result.png)
+
+### Anti-hallucination relevance gate
+![Relevance Gate](docs/screenshots/relevance-gate.png)
+
+### Chat history sidebar
+![Chat History](assets/chat-history.png)
+
+### Settings / Preferences modal
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Light mode interface
+![Light Mode](docs/screenshots/main-interface.png)
+
+---
+
 ## Database
 
 By default the notes live in a local ChromaDB folder (`pdf_db/`). To keep them in a hosted **PostgreSQL + pgvector** database instead (Neon or Supabase), set `DATABASE_URL` in `.env` and run the one-time copy:

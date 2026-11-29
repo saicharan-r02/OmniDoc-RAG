@@ -7,7 +7,7 @@ services:
     buildCommand: >-
       pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu &&
       pip install --no-cache-dir -r requirements.txt &&
-      npm --prefix frontend install --no-audit --no-fund &&
+      npm --prefix frontend ci --no-audit --no-fund &&
       npm --prefix frontend run build
     startCommand: python api.py
     envVars:
