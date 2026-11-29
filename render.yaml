@@ -2,12 +2,22 @@ services:
   - type: web
     name: omnidoc-rag
     runtime: python
-    buildCommand: pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r requirements.txt
+    healthCheckPath: /api/health
+    # Python deps (CPU-only torch) + the Vite/React build. Node and npm ship with Render's Python runtime.
+    buildCommand: >-
+      pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu &&
+      pip install --no-cache-dir -r requirements.txt &&
+      npm --prefix frontend install --no-audit --no-fund &&
+      npm --prefix frontend run build
     startCommand: python api.py
     envVars:
-      - key: GROQ_API_KEY
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: DATABASE_URL
         sync: false
       - key: VECTOR_DB_URL
+        sync: false
+      - key: ADMIN_TOKEN
         sync: false
       - key: OMP_NUM_THREADS
         value: "1"
