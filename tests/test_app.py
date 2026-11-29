@@ -1,9 +1,8 @@
 import unittest
 import os
-from src.ingestion.loader import load_single_docx
 from src.retrieval.retriever import expand_query,get_related_subjects,is_context_relevant,is_garbled_ocr
 from src.utils.helpers import load_app_config,is_short_query,SUBJECT_METADATA,SUBJECT_SCOPE_CONTEXT
-from src.llm.llm_client import is_ollama_online
+from src.llm.llm_client import list_engines,list_models,resolve_models
 
 
 class TestOmniDocRAG(unittest.TestCase):
@@ -70,15 +69,15 @@ class TestOmniDocRAG(unittest.TestCase):
         self.assertTrue(is_rel)
 
     def test_no_cross_contamination(self):
-        expanded=expand_query("what is CN",active_subject="Java")
+        expanded = expand_query("what is CN",active_subject="Java")
         self.assertNotIn("Computer Networks",expanded)
 
     def test_cn_osi_concept_expansion(self):
-        osi_query=expand_query("what are the 7 layers",active_subject="CN Notes")
+        osi_query = expand_query("what are the 7 layers",active_subject="CN Notes")
         self.assertIn("Open Systems Interconnection",osi_query)
         self.assertIn("Application",osi_query)
         self.assertIn("Physical",osi_query)
-        tcp_query=expand_query("explain TCP/IP model",active_subject="CN Notes")
+        tcp_query = expand_query("explain TCP/IP model",active_subject="CN Notes")
         self.assertIn("TCP/IP model",tcp_query)
         self.assertIn("transport",tcp_query)
 
@@ -102,11 +101,11 @@ class TestOmniDocRAG(unittest.TestCase):
         is_rel,msg=is_context_relevant("What is ACS Lab",fake_acs_context,"ACS Lab")
         self.assertTrue(is_rel)
 
-    def test_ollama_socket_check_never_crashes(self):
-        online=is_ollama_online(timeout=0.2)
-        self.assertIsInstance(online,bool)
-
     def test_corrupt_docx_media_does_not_discard_text(self):
+        try:
+            from src.ingestion.loader import load_single_docx  # heavy optional deps, imported only here
+        except ImportError as exc:
+            self.skipTest(f"ingestion dependencies not installed: {exc}")
         paths=[
             "PDF_Data/Data structure/DS UNIT Ill.docx",
             "PDF_Data/Data structure/DS UNIT IV(2).docx",
@@ -117,18 +116,29 @@ class TestOmniDocRAG(unittest.TestCase):
                 self.assertTrue(documents)
                 self.assertGreater(len(documents[0].page_content),100)
 
-    def test_all_groq_models_defined(self):
-        from src.llm.llm_client import ALL_GROQ_MODELS
-        self.assertEqual(len(ALL_GROQ_MODELS),9)
-        self.assertIn("openai/gpt-oss-120b",ALL_GROQ_MODELS)
-        self.assertIn("llama-3.3-70b-versatile",ALL_GROQ_MODELS)
-        self.assertIn("meta-llama/llama-4-scout-17b-16e-instruct",ALL_GROQ_MODELS)
-        self.assertIn("qwen/qwen3.6-27b",ALL_GROQ_MODELS)
-        self.assertIn("openai/gpt-oss-20b",ALL_GROQ_MODELS)
-        self.assertIn("llama-3.1-8b-instant",ALL_GROQ_MODELS)
-        self.assertIn("groq/compound-mini",ALL_GROQ_MODELS)
-        self.assertIn("groq/compound",ALL_GROQ_MODELS)
-        self.assertIn("allam-2-7b",ALL_GROQ_MODELS)
+    def test_nvidia_models_and_engines_are_configured(self):
+        ids=[m["id"] for m in list_models()]
+        for expected in (
+            "nvidia/nemotron-3-ultra-550b-a55b",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "nvidia/nemotron-3.5-bolt-e4b",
+            "poolside/laguna-xs-2.1",
+        ):
+            self.assertIn(expected,ids)
+        engine_ids=[e["id"] for e in list_engines()]
+        self.assertEqual(engine_ids[0],"auto")
+        for engine in list_engines():
+            for model in engine["models"]:
+                self.assertIn(model["id"],ids,f"engine {engine['id']} references an unknown model")
+
+    def test_auto_engine_starts_with_the_flagship_model(self):
+        self.assertEqual(resolve_models("auto")[0],"nvidia/nemotron-3-ultra-550b-a55b")
+        self.assertEqual(resolve_models("fast")[0],"nvidia/nemotron-3.5-bolt-e4b")
+
+    def test_no_groq_leftovers_in_config(self):
+        cfg=load_app_config()
+        self.assertEqual(cfg["llm"]["provider"],"nvidia")
+        self.assertNotIn("groq",str(cfg).lower())
 
 if __name__=="__main__":
     unittest.main()
