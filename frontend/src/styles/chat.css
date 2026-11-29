@@ -1,0 +1,281 @@
+/* ---- messages ----------------------------------------------------------- */
+
+.msg.answer {
+  min-width: 0;
+}
+.msg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.subject-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  min-width: 0;
+}
+.subject-badge-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.pulse,
+.caret {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.1s ease-in-out infinite;
+}
+.caret {
+  margin-top: 6px;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.muted-note {
+  margin: 8px 0 0;
+}
+
+/* ---- alerts ------------------------------------------------------------- */
+.alert {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: var(--r-m);
+  background: var(--danger-bg);
+  border: 1px solid color-mix(in srgb, var(--danger) 38%, transparent);
+}
+.alert > .icon {
+  color: var(--danger);
+  margin-top: 2px;
+}
+.alert p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.alert code {
+  font: 0.9em var(--font-mono);
+  background: var(--surface-3);
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.alert.info {
+  background: var(--tip-bg);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.alert.info > .icon {
+  color: var(--accent);
+}
+:root[data-theme="light"] .alert.info > .icon {
+  color: var(--warn);
+}
+.alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* ---- sources ------------------------------------------------------------ */
+.sources {
+  margin-top: 26px;
+}
+.sources-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.sources-title .count {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tab {
+  --fg: oklch(var(--tab-l) 0.12 var(--hue, 250));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 11px 5px 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--fg);
+  border-radius: 4px 10px 10px 4px;
+  font-size: 13px;
+  color: var(--text-2);
+  transition: background 0.15s, border-color 0.15s;
+}
+.tab:hover {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  border-left-color: var(--fg);
+}
+.tab.active {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.tab-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font: 600 11px/1 var(--font-mono);
+}
+.tab.cited .tab-n {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.tab-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 270px;
+}
+.tab-loc {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tab.more {
+  border-left-color: var(--line);
+  padding-left: 11px;
+  color: var(--muted);
+  border-style: dashed;
+}
+.source-panel {
+  margin-top: 8px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid oklch(var(--tab-l) 0.12 var(--hue, 250));
+  border-radius: 4px 12px 12px 4px;
+}
+.source-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.source-meta strong {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.source-snippet {
+  margin: 0;
+  font: 15px/1.65 var(--font-read);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.source-snippet mark {
+  background: var(--mark);
+  color: inherit;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+/* ---- actions and follow-ups -------------------------------------------- */
+.msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 16px 0 0 -10px;
+}
+.followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.followups-label {
+  width: 100%;
+  font-size: 13px;
+  color: var(--muted);
+}
+.followup {
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 14px;
+  text-align: left;
+  color: var(--text-2);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.followup:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--link);
+}
+
+/* ---- question and answer as a study notebook, not a chat ---------------- */
+.question-text {
+  margin: 0;
+  font: 600 clamp(1.3rem, 2.7vw, 1.6rem) / 1.3 var(--font-ui);
+  letter-spacing: -0.018em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.msg.question + .msg.answer {
+  margin-top: -20px;
+}
+.msg.answer + .msg.question {
+  padding-top: 38px;
+  border-top: 1px solid var(--line);
+}
+.answer-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.msg-head .subject-badge {
+  margin-left: auto;
+}
+.dev-hint {
+  margin-top: 6px !important;
+  color: var(--muted);
+}

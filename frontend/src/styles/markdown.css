@@ -1,0 +1,245 @@
+/* Rendered answers. Serif body for long reading, sans for structure. */
+.md {
+  font: 1.0625rem/1.74 var(--font-read);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p {
+  margin: 0 0 1.05em;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.012em;
+  color: var(--text);
+}
+.md h1,
+.md h2 {
+  margin: 1.7em 0 0.6em;
+  font-size: 1.5rem;
+}
+.md h3 {
+  margin: 1.6em 0 0.5em;
+  font-size: 1.16rem;
+}
+.md h4 {
+  margin: 1.3em 0 0.4em;
+  font-size: 1.02rem;
+}
+.md ul,
+.md ol {
+  margin: 0 0 1.05em;
+  padding-left: 1.45em;
+}
+.md li {
+  margin: 0.38em 0;
+  padding-left: 0.2em;
+}
+.md li::marker {
+  color: var(--muted);
+}
+.md li > p {
+  margin: 0.3em 0;
+}
+.md a {
+  color: var(--link);
+  text-underline-offset: 3px;
+}
+.md em {
+  font-style: italic;
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.8em 0;
+}
+
+/* Key terms get a highlighter swipe across the lower half of the line. */
+.md strong.term {
+  font-weight: 600;
+  padding: 0 0.12em;
+  border-radius: 2px;
+  background: linear-gradient(transparent 56%, var(--mark) 56%);
+}
+.md h1 strong.term,
+.md h2 strong.term,
+.md h3 strong.term,
+.md h4 strong.term,
+.md th strong.term {
+  background: none;
+}
+
+.md :not(pre) > code {
+  font: 0.86em var(--font-mono);
+  padding: 0.14em 0.4em;
+  border-radius: 5px;
+  background: var(--surface-3);
+}
+
+/* citations: [S1] becomes a small highlighter-yellow number */
+.cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.45em;
+  height: 1.45em;
+  margin: 0 0.14em;
+  padding: 0 0.3em;
+  vertical-align: 0.16em;
+  border-radius: 5px;
+  background: var(--mark);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
+  color: var(--cite-fg);
+  font: 600 0.72em/1 var(--font-ui);
+  transition: background 0.15s, color 0.15s;
+}
+.cite:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.md .table-wrap {
+  margin: 1.3em 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--surface);
+}
+.md table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 14.5px/1.55 var(--font-ui);
+}
+.md th {
+  padding: 10px 14px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 13.5px;
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+.md td {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+.md td p {
+  margin: 0;
+}
+
+.callout {
+  display: flex;
+  gap: 12px;
+  margin: 1.4em 0;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: 4px var(--r-m) var(--r-m) 4px;
+  font: 15px/1.6 var(--font-ui);
+}
+.callout > div {
+  min-width: 0;
+}
+.callout p {
+  margin: 0;
+}
+.callout p + p {
+  margin-top: 0.6em;
+}
+.callout.tip {
+  background: var(--tip-bg);
+  border-left-color: var(--accent);
+}
+.callout-icon {
+  margin-top: 3px;
+  color: var(--cite-fg);
+}
+.callout strong.term {
+  background: none;
+}
+
+.codeblock {
+  margin: 1.3em 0;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  overflow: hidden;
+}
+.codeblock-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 4px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+.codeblock-lang {
+  font: 12px var(--font-mono);
+  color: var(--muted);
+}
+.codeblock pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font: 13.5px/1.7 var(--font-mono);
+}
+.codeblock code {
+  font: 13.5px/1.7 var(--font-mono);
+  color: var(--text);
+  background: none;
+  padding: 0;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-meta {
+  color: var(--hl-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--hl-string);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-attr,
+.hljs-attribute {
+  color: var(--hl-number);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+.hljs-title,
+.hljs-function,
+.hljs-built_in,
+.hljs-name {
+  color: var(--hl-fn);
+}
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-variable,
+.hljs-params {
+  color: var(--hl-type);
+}
+
+.md .katex {
+  font-size: 1.04em;
+}
+.md .katex-display {
+  margin: 1.1em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2em 0;
+}

@@ -1,0 +1,86 @@
+/* Design tokens. Concept: an engineering notebook. Blueprint-blue paper, graph-paper grid,
+   and a yellow highlighter that marks what matters (key terms, citations, the send button). */
+:root {
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-read: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --r-xs: 4px;
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 18px;
+
+  --sidebar-w: 288px;
+  --read-w: 47rem;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1424;
+  --bg-soft: #0e192c;
+  --surface: #111e34;
+  --surface-2: #16253f;
+  --surface-3: #1c2d4b;
+  --line: #22344f;
+  --line-strong: #324c75;
+  --text: #e8eefb;
+  --text-2: #b9c6df;
+  --muted: #8898b8;
+  --accent: #ffe25a;
+  --accent-ink: #1a1500;
+  --mark: rgba(255, 226, 90, 0.36);
+  --tip-bg: rgba(255, 226, 90, 0.07);
+  --cite-fg: #ffe25a;
+  --link: #8dbbff;
+  --danger: #ff8f8f;
+  --danger-bg: rgba(255, 120, 120, 0.1);
+  --ok: #6fdba0;
+  --warn: #ffcf5a;
+  --shadow-pop: 0 18px 50px rgba(2, 8, 20, 0.6);
+  --shadow-composer: 0 10px 34px rgba(2, 8, 20, 0.45);
+  --grid: rgba(130, 170, 255, 0.07);
+  --tab-l: 0.8;
+  --code-bg: #0a1322;
+  --hl-keyword: #c3a4ff;
+  --hl-string: #9be28b;
+  --hl-number: #ffb86c;
+  --hl-comment: #6f819f;
+  --hl-fn: #7cc4ff;
+  --hl-type: #ffe08a;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f6fb;
+  --bg-soft: #ecf0f8;
+  --surface: #ffffff;
+  --surface-2: #f5f8fc;
+  --surface-3: #e8eef8;
+  --line: #d9e1ef;
+  --line-strong: #bdc9df;
+  --text: #0f1b33;
+  --text-2: #33456b;
+  --muted: #62759a;
+  --accent: #ffd60a;
+  --accent-ink: #1a1500;
+  --mark: rgba(255, 214, 10, 0.5);
+  --tip-bg: rgba(255, 214, 10, 0.16);
+  --cite-fg: #5c4700;
+  --link: #1d4ed8;
+  --danger: #c62828;
+  --danger-bg: rgba(198, 40, 40, 0.07);
+  --ok: #16794a;
+  --warn: #9a6a00;
+  --shadow-pop: 0 18px 50px rgba(20, 40, 90, 0.2);
+  --shadow-composer: 0 8px 28px rgba(20, 40, 90, 0.12);
+  --grid: rgba(30, 70, 150, 0.08);
+  --tab-l: 0.5;
+  --code-bg: #f0f4fb;
+  --hl-keyword: #6b3fc4;
+  --hl-string: #1c7a3a;
+  --hl-number: #b15a00;
+  --hl-comment: #7a8aa8;
+  --hl-fn: #1450b8;
+  --hl-type: #8a6100;
+}
