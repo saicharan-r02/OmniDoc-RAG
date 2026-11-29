@@ -1,15 +1,20 @@
 app:
   name: "OmniDoc AI"
   description: "Academic RAG Assistant for Engineering Students"
-  version: "2.0.0"
+  version: "3.0.0"
 
+# Storage: set DATABASE_URL (Neon / Supabase Postgres + pgvector) to use a hosted database.
+# When DATABASE_URL is empty the local ChromaDB folder below is used.
 database:
   persist_directory: "./pdf_db/chromadb"
   collection_name: "Document__C"
   cloud_zip_path: "./PDF_db.zip"
 
+# The existing vector database was built with this model, so queries MUST be
+# embedded with the same one. Do not change it without re-ingesting (--rebuild).
 embeddings:
   model_name: "all-MiniLM-L6-v2"
+  dimension: 384             # size of the vectors above; used when creating the Postgres table
   device: "cpu"
 
 chunking:
@@ -17,27 +22,126 @@ chunking:
   chunk_overlap: 200
 
 retrieval:
-  top_k: 12
+  top_k: 10                  # passages sent to the LLM
+  candidate_pool: 40         # candidates gathered per retriever before fusion
   min_context_length: 60
   keyword_min_length: 4
-  relevance_threshold: 0.25
+  relevance_threshold: 0.25  # minimum dense cosine similarity treated as "on topic"
+  max_context_chars: 14000   # hard cap on the notes block sent to the LLM
+  dense:
+    enabled: true            # semantic search (needs sentence-transformers + torch)
+    weight: 1.0
+  lexical:
+    enabled: true            # exact-term search with BM25-style scoring
+    weight: 1.0
+    per_term_limit: 40
+  rewrite_followups: true    # turn "explain the second point" into a standalone query
 
+features:
+  followups: true            # suggest 3 follow-up questions after each answer
+  notes_only: true           # true: answers use only the notes. false: may add a labelled "Beyond your notes" section
+  stream_reasoning: false    # reasoning text is never shown to students; keep false
+
+limits:
+  requests_per_minute: 30    # per client IP, protects your NVIDIA quota on public deployments
+  max_history_messages: 8
+
+# ---------------------------------------------------------------------------
+# LLM routing - NVIDIA NIM hosted API (OpenAI-compatible).
+# Set NVIDIA_API_KEY in .env (starts with "nvapi-"). Get one at build.nvidia.com
+#
+#   nvidia/nemotron-3-ultra-550b-a55b       550B flagship, best answers (deep)
+#   nvidia/nemotron-3.5-lightning-30b-a3b   30B reasoning, balanced
+#   nvidia/nemotron-3.5-bolt-e4b            very low latency (fast)
+#   poolside/laguna-xs-2.1                  specialised for code (labs)
+# ---------------------------------------------------------------------------
 llm:
-  default_groq_model: "openai/gpt-oss-120b"
-  available_groq_models:
-    - "openai/gpt-oss-120b"
-    - "qwen/qwen3.6-27b"
-    - "openai/gpt-oss-20b"
-    - "groq/compound-mini"
-    - "groq/compound"
-    - "allam-2-7b"
-    - "meta-llama/llama-4-scout-17b-16e-instruct"
-    - "llama-3.3-70b-versatile"
-    - "llama-3.1-8b-instant"
-  default_ollama_model: "llama3.2:latest"
-  temperature: 0.0
+  provider: "nvidia"
+  base_url: "https://integrate.api.nvidia.com/v1"
+  api_key_env: "NVIDIA_API_KEY"
+  default_engine: "auto"
+  temperature: 0.2
+  max_tokens: 4096
+  connect_timeout_seconds: 10
+  read_timeout_seconds: 120
+  max_retries: 2             # extra attempts per model for transient errors
+  retry_base_seconds: 1.0
+  retry_max_seconds: 8.0
+  circuit_cooldown_seconds: 30   # a model that just failed is skipped for this long
+
+  models:
+    - id: "nvidia/nemotron-3-ultra-550b-a55b"
+      label: "Nemotron 3 Ultra"
+      size: "550B"
+      tier: "deep"
+      description: "Most accurate. Best for 10-mark answers and derivations."
+    - id: "nvidia/nemotron-3.5-lightning-30b-a3b"
+      label: "Nemotron 3.5 Lightning"
+      size: "30B"
+      tier: "balanced"
+      description: "Reasoning model. Strong answers with lower latency."
+    - id: "nvidia/nemotron-3.5-bolt-e4b"
+      label: "Nemotron 3.5 Bolt"
+      size: "4B"
+      tier: "fast"
+      description: "Near-instant. Good for definitions and quick checks."
+    - id: "poolside/laguna-xs-2.1"
+      label: "Laguna XS 2.1"
+      size: "XS"
+      tier: "code"
+      description: "Tuned for code. Use for lab programs and SQL."
+      # extra_body: {}      # optional per-model request fields merged into the payload
+
+  # What the engine picker shows. The first model is tried first; the rest are
+  # automatic fallbacks (rate limit, timeout, 5xx, model not found).
+  engines:
+    auto:
+      label: "Auto"
+      description: "Best model first, falls back automatically."
+      models:
+        - "nvidia/nemotron-3-ultra-550b-a55b"
+        - "nvidia/nemotron-3.5-lightning-30b-a3b"
+        - "nvidia/nemotron-3.5-bolt-e4b"
+        - "poolside/laguna-xs-2.1"
+    deep:
+      label: "Deep"
+      description: "Nemotron 3 Ultra - slowest, most thorough."
+      models:
+        - "nvidia/nemotron-3-ultra-550b-a55b"
+        - "nvidia/nemotron-3.5-lightning-30b-a3b"
+        - "nvidia/nemotron-3.5-bolt-e4b"
+    balanced:
+      label: "Balanced"
+      description: "Nemotron 3.5 Lightning - good depth, quicker."
+      models:
+        - "nvidia/nemotron-3.5-lightning-30b-a3b"
+        - "nvidia/nemotron-3.5-bolt-e4b"
+        - "nvidia/nemotron-3-ultra-550b-a55b"
+    fast:
+      label: "Fast"
+      description: "Nemotron 3.5 Bolt - instant short answers."
+      models:
+        - "nvidia/nemotron-3.5-bolt-e4b"
+        - "nvidia/nemotron-3.5-lightning-30b-a3b"
+    code:
+      label: "Code"
+      description: "Laguna XS - programs, SQL and lab experiments."
+      models:
+        - "poolside/laguna-xs-2.1"
+        - "nvidia/nemotron-3-ultra-550b-a55b"
+        - "nvidia/nemotron-3.5-lightning-30b-a3b"
+
+  # Small helper calls (rewriting follow-up questions, suggesting next questions).
+  utility_models:
+    - "nvidia/nemotron-3.5-bolt-e4b"
+    - "nvidia/nemotron-3.5-lightning-30b-a3b"
+
+  # Optional offline fallback through a local Ollama server (OpenAI-compatible API).
+  local_fallback:
+    enabled: false
+    base_url: "http://localhost:11434/v1"
+    model: "llama3.2:latest"
 
 paths:
   data_dir: "./PDF_Data"
-  chat_sessions_dir: "./chat_history_sessions"
   logs_dir: "./logs"

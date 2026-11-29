@@ -1,6 +1,4 @@
 import os
-import json
-import time
 from typing import Dict,Any,List,Optional
 import yaml
 
@@ -24,21 +22,21 @@ DEFAULT_CONFIG={
         "chunk_overlap":200
     },
     "retrieval":{
-        "top_k":8,
+        "top_k":10,
+        "candidate_pool":40,
         "min_context_length":60,
         "keyword_min_length":4,
         "relevance_threshold":0.25
     },
     "llm":{
-        "default_groq_model":"openai/gpt-oss-120b",
-        "fast_groq_model":"openai/gpt-oss-20b",
-        "mini_groq_model":"groq/compound-mini",
-        "default_ollama_model":"llama3.2:latest",
-        "temperature":0.0
+        "provider":"nvidia",
+        "base_url":"https://integrate.api.nvidia.com/v1",
+        "api_key_env":"NVIDIA_API_KEY",
+        "temperature":0.2,
+        "max_tokens":4096
     },
     "paths": {
         "data_dir":"./PDF_Data",
-        "chat_sessions_dir":"./chat_history_sessions",
         "logs_dir":"./logs"
     }
 }
@@ -84,16 +82,10 @@ def load_app_config(config_path: str="./config.yaml") -> Dict[str, Any]:
     return DEFAULT_CONFIG
 
 
-def get_groq_api_key(streamlit_context: bool=True) -> str:
-    """Fetch Groq API key from Streamlit secrets or environment variables."""
-    if streamlit_context:
-        try:
-            import streamlit as st
-            if "GROQ_API_KEY" in st.secrets:
-                return st.secrets["GROQ_API_KEY"]
-        except Exception:
-            pass
-    return os.getenv("GROQ_API_KEY","").strip()
+def get_nvidia_api_key() -> str:
+    """Return the server-side NVIDIA API key (env var named in config, default NVIDIA_API_KEY)."""
+    env_name=load_app_config().get("llm",{}).get("api_key_env","NVIDIA_API_KEY")
+    return os.getenv(env_name,"").strip()
 
 
 SUBJECT_METADATA = {
@@ -329,59 +321,3 @@ def is_short_query(query: str) -> bool:
     """Returns True if the query is a single abbreviation or very short query (<= 3 words)."""
     words=query.strip().split()
     return len(words)<=3 or (len(words)<=5 and all(len(w)<=5 for w in words))
-
-
-def _session_path(session_id: str,sessions_dir: str="./chat_history_sessions") -> str:
-    os.makedirs(sessions_dir,exist_ok=True)
-    return os.path.join(sessions_dir,f"{session_id}.json")
-
-def get_all_sessions(sessions_dir: str="./chat_history_sessions") -> List[Dict[str,Any]]:
-    """Retrieve all saved chat sessions sorted by timestamp."""
-    os.makedirs(sessions_dir,exist_ok=True)
-    sessions=[]
-    for fname in os.listdir(sessions_dir):
-        if fname.endswith(".json"):
-            try:
-                with open(os.path.join(sessions_dir,fname),"r",encoding="utf-8") as f:
-                    sessions.append(json.load(f))
-            except Exception:
-                pass
-    sessions.sort(key=lambda x: x.get("timestamp",0),reverse=True)
-    return sessions
-
-def load_session(session_id: str,sessions_dir: str ="./chat_history_sessions") -> Optional[Dict[str, Any]]:
-    """Load a specific chat session by session_id."""
-    p=_session_path(session_id,sessions_dir)
-    if os.path.exists(p):
-        try:
-            with open(p,"r",encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return None
-    return None
-
-
-def save_session(session_id: str,title: str,messages: List[Dict[str,Any]],subject: str="All Subjects",sessions_dir: str="./chat_history_sessions"):
-    """Save or update a chat session to JSON file."""
-    data={
-        "session_id":session_id,
-        "title":title,
-        "subject":subject,
-        "messages":messages,
-        "timestamp":time.time()
-    }
-    p=_session_path(session_id,sessions_dir)
-    try:
-        with open(p,"w",encoding="utf-8") as f:
-            json.dump(data,f,ensure_ascii=False,indent=2)
-    except Exception as e:
-        print(f"Error saving session {session_id}: {e}")
-
-def delete_session(session_id: str,sessions_dir: str="./chat_history_sessions"):
-    """Delete a session file by ID."""
-    p=_session_path(session_id,sessions_dir)
-    if os.path.exists(p):
-        try:
-            os.remove(p)
-        except Exception as e:
-            print(f"Error deleting session {session_id}: {e}")

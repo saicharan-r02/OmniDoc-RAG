@@ -1,31 +1,31 @@
-# Environment variables
+# Environment variables (never commit API keys)
 .env
 
-# Python virtual environment
+# Python
 .venv/
 env/
 venv/
 ENV/
-
-# Python cache & compiled files
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
 .pytest_cache/
 
-# Dataset
+# Dataset and vector database
 PDF_Data/
-
-# Vector database & local storage
 pdf_db/
 chroma.sqlite3
 *.db
 *.sqlite3
 *.zip
 
-# Chat sessions & runtime logs
-chat_history_sessions/
+# Frontend
+frontend/node_modules/
+frontend/dist/
+*.local
+
+# Logs
 logs/*.log
 
 # IDE / OS files
