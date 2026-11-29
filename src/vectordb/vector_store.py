@@ -3,10 +3,12 @@ import uuid
 import zipfile
 import re
 import shutil
-from typing import List,Set,Dict,Any,Optional
+from typing import TYPE_CHECKING,List,Set,Dict,Any,Optional
 import numpy as np
-from langchain_core.documents import Document
 from src.utils.helpers import load_app_config
+
+if TYPE_CHECKING:  # only needed for ingestion; keeps API start-up light
+    from langchain_core.documents import Document
 
 _VECTOR_STORE_INSTANCE=None
 
@@ -14,7 +16,7 @@ _VECTOR_STORE_INSTANCE=None
 def ensure_vector_db_ready(persist_dir: str="./pdf_db/chromadb",zip_path: str = "./pdf_db.zip") -> bool:
     """
     Ensure the vector database exists locally. If absent, attempts extraction from local zip
-    or download from cloud URL (for Streamlit Cloud and HuggingFace Spaces deployments).
+    or download from cloud URL (for Render and similar cloud deployments).
     """
     sqlite_path = os.path.join(persist_dir,"chroma.sqlite3")
     if os.path.exists(sqlite_path) and os.path.getsize(sqlite_path) > 0:
@@ -48,12 +50,6 @@ def ensure_vector_db_ready(persist_dir: str="./pdf_db/chromadb",zip_path: str = 
                 print(f"Extraction error for {czip}: {e}")
 
     cloud_url=os.getenv("VECTOR_DB_URL","")
-    try:
-        import streamlit as st
-        if not cloud_url and "VECTOR_DB_URL" in st.secrets:
-            cloud_url=st.secrets["VECTOR_DB_URL"]
-    except Exception:
-        pass
 
     if cloud_url:
         print("🌐 Downloading vector database package from cloud storage...")
@@ -194,7 +190,7 @@ class VectorStoreManager:
         except Exception as e:
             raise RuntimeError(f"Could not delete vector records safely: {e}") from e
 
-    def add_documents(self,documents: List[Document],embeddings: np.ndarray,batch_size: int=500):
+    def add_documents(self,documents: List["Document"],embeddings: np.ndarray,batch_size: int=500):
         """Add documents and embeddings in batches."""
         if not self.collection:
             raise RuntimeError("ChromaDB collection is not initialized.")
@@ -279,18 +275,143 @@ class VectorStoreManager:
             print(f"Error searching vector store by keyword: {e}")
             return []
 
+    # ------------------------------------------------------------------ #
+    # Retrieval primitives used by src/retrieval/retriever.py
+    # ------------------------------------------------------------------ #
+    @property
+    def distance_space(self) -> str:
+        """Distance metric of the collection: 'l2' (Chroma default), 'cosine' or 'ip'."""
+        if not self.collection:
+            return "l2"
+        try:
+            meta=self.collection.metadata or {}
+            space=meta.get("hnsw:space")
+            if space:
+                return str(space)
+            cfg=getattr(self.collection,"configuration",None)
+            if cfg:
+                hnsw=(cfg.get("hnsw") if isinstance(cfg,dict) else getattr(cfg,"hnsw",None)) or {}
+                space=hnsw.get("space") if isinstance(hnsw,dict) else getattr(hnsw,"space",None)
+                if space:
+                    return str(space)
+        except Exception:
+            pass
+        return "l2"
 
-def get_vector_store() -> Optional[VectorStoreManager]:
-    """Singleton getter for VectorStoreManager with safe lazy initialization."""
+    def similarity_from_distance(self,distance: float) -> float:
+        """Convert a Chroma distance into a cosine-like similarity in [0, 1] (embeddings are unit length)."""
+        space=self.distance_space
+        if space=="cosine":
+            sim=1.0-distance
+        elif space=="ip":
+            sim=1.0-distance
+        else:  # squared L2 on unit vectors: d = 2 - 2*cos
+            sim=1.0-distance/2.0
+        return max(0.0,min(1.0,sim))
+
+    def query_dense(self,query_embedding: Any,n_results: int=20,where: Optional[Dict[str,Any]]=None) -> List[Dict[str,Any]]:
+        """Nearest-neighbour search. Returns [{id, text, metadata, distance}] best first."""
+        if not self.collection:
+            return []
+        try:
+            if isinstance(query_embedding,np.ndarray):
+                query_embedding=query_embedding.tolist()
+            if query_embedding and isinstance(query_embedding[0],(list,tuple)):
+                query_embedding=list(query_embedding[0])
+            kwargs: Dict[str,Any]={
+                "query_embeddings":[query_embedding],
+                "n_results":n_results,
+                "include":["documents","metadatas","distances"],
+            }
+            if where:
+                kwargs["where"]=where
+            res=self.collection.query(**kwargs)
+            ids=(res.get("ids") or [[]])[0]
+            docs=(res.get("documents") or [[]])[0]
+            metas=(res.get("metadatas") or [[]])[0]
+            dists=(res.get("distances") or [[]])[0]
+            hits=[]
+            for i,doc in enumerate(docs):
+                if not doc:
+                    continue
+                hits.append({
+                    "id":ids[i] if i<len(ids) else f"dense_{i}",
+                    "text":doc,
+                    "metadata":(metas[i] if i<len(metas) else None) or {},
+                    "distance":float(dists[i]) if i<len(dists) else 1.0,
+                })
+            return hits
+        except Exception as e:
+            print(f"Error in dense search: {e}")
+            return []
+
+    def search_contains(self,variants: List[str],limit: int=40,where: Optional[Dict[str,Any]]=None) -> List[Dict[str,Any]]:
+        """
+        Chunks containing ANY of the given strings (case variants of one term).
+        Chroma's $contains is case-sensitive, so callers pass variants such as 'osi', 'OSI', 'Osi'.
+        """
+        if not self.collection:
+            return []
+        variants=[v for v in dict.fromkeys(v.strip() for v in variants) if v]
+        if not variants:
+            return []
+
+        def run(document_filter: Dict[str,Any]) -> List[Dict[str,Any]]:
+            kwargs: Dict[str,Any]={
+                "where_document":document_filter,
+                "include":["documents","metadatas"],
+                "limit":limit,
+            }
+            if where:
+                kwargs["where"]=where
+            res=self.collection.get(**kwargs)
+            ids=res.get("ids") or []
+            docs=res.get("documents") or []
+            metas=res.get("metadatas") or []
+            return [
+                {"id":ids[i] if i<len(ids) else f"kw_{i}","text":d,"metadata":(metas[i] if i<len(metas) else None) or {},"distance":None}
+                for i,d in enumerate(docs) if d
+            ]
+
+        try:
+            if len(variants)==1:
+                return run({"$contains":variants[0]})
+            return run({"$or":[{"$contains":v} for v in variants]})
+        except Exception:
+            hits: List[Dict[str,Any]]=[]
+            for v in variants:
+                try:
+                    hits.extend(run({"$contains":v}))
+                except Exception as e:
+                    print(f"Error searching vector store by keyword: {e}")
+            return hits
+
+
+def get_vector_store() -> Optional[Any]:
+    """
+    Singleton getter with safe lazy initialisation.
+
+    DATABASE_URL set   -> Postgres + pgvector (Neon, Supabase, ...)  see src/vectordb/pg_store.py
+    DATABASE_URL empty -> local ChromaDB folder, exactly as before
+    """
     global _VECTOR_STORE_INSTANCE
     if _VECTOR_STORE_INSTANCE is None:
         try:
             cfg=load_app_config()
-            p_dir=cfg.get("database",{}).get("persist_directory","./pdf_db/chromadb")
-            c_name=cfg.get("database",{}).get("collection_name","Document__C")
-            _VECTOR_STORE_INSTANCE=VectorStoreManager(persist_dir=p_dir, collection_name=c_name)
+            database_url=os.getenv("DATABASE_URL","").strip()
+            if database_url:
+                from src.vectordb.pg_store import PgVectorStore
+                dimension=int((cfg.get("embeddings") or {}).get("dimension",384))
+                store=PgVectorStore(database_url,dimension=dimension)
+                if not store.collection:
+                    return None  # try again on the next request instead of caching a broken store
+                _VECTOR_STORE_INSTANCE=store
+            else:
+                p_dir=cfg.get("database",{}).get("persist_directory","./pdf_db/chromadb")
+                c_name=cfg.get("database",{}).get("collection_name","Document__C")
+                _VECTOR_STORE_INSTANCE=VectorStoreManager(persist_dir=p_dir, collection_name=c_name)
         except Exception as e:
-            print(f"Failed to initialize VectorStoreManager: {e}")
+            print(f"Failed to initialize vector store: {e.__class__.__name__}")
             return None
     return _VECTOR_STORE_INSTANCE
 
