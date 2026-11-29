@@ -1,8 +1,40 @@
+"""
+Retrieval for OmniDoc-RAG.
+
+Pipeline (see retrieve()):
+  1. expand_query()      subject-aware abbreviation / topic expansion
+  2. dense search        embeds the query with the SAME model used at ingestion
+                         (all-MiniLM-L6-v2) and runs a nearest-neighbour search in ChromaDB
+  3. lexical search      exact-term candidates (case variants, so "OSI" and "osi" both hit)
+                         re-scored locally with BM25 using word-boundary matching
+  4. fusion              Reciprocal Rank Fusion of both ranked lists
+  5. clean-up            OCR-noise filter, near-duplicate removal, context size cap
+  6. relevance gate      decides whether the notes really cover the question
+
+Everything degrades gracefully: if the embedding model cannot load (for example on a very
+small server) retrieval continues with the lexical ranker only.
+"""
+import logging
+import math
 import re
-from typing import List,Tuple,Optional,Set
+import threading
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
 from src.vectordb.vector_store import get_vector_store
 from src.prompts.prompt_templates import OUT_OF_SCOPE_TEMPLATE
-from src.utils.helpers import SUBJECT_ABBREV,SUBJECT_NAME_ABBREV,SUBJECT_METADATA,SUBJECT_SCOPE_CONTEXT,is_short_query,normalize_subject_name
+from src.utils.helpers import (
+    SUBJECT_ABBREV,
+    SUBJECT_NAME_ABBREV,
+    SUBJECT_METADATA,
+    SUBJECT_SCOPE_CONTEXT,
+    is_short_query,
+    load_app_config,
+    normalize_subject_name,
+)
+
+log = logging.getLogger("omnidoc.retrieval")
 
 
 def _subject_scope_fallback(subject: str) -> str:
@@ -193,105 +225,423 @@ def is_garbled_ocr(text: str) -> bool:
     return False
 
 
-def retrieve_context(query: str,subject_filter: str="All Subjects",k: int=12) -> str:
-    """
-    Robust Hybrid RAG Retrieval:
-    1. Expands query within active subject context.
-    2. Performs dense semantic vector search via ChromaDB.
-    3. For multi-word/long queries (>= 4 chars), performs exact keyword filtering.
-    4. Filters out garbled OCR noise and deduplicates chunks.
-    """
-    subject_filter=normalize_subject_name(subject_filter) or "All Subjects"
-    if re.search(
-        r"\b(all|each|every|complete|entire|step[- ]by[- ]step|experiments?)\b",
-        query.lower()
-    ):
-        k=max(k,24)
-    search_query=expand_query(query,active_subject=subject_filter)
-    raw_query=query.strip()
-    db_manager=get_vector_store()
 
-    where_clause=None
-    if subject_filter and subject_filter!="All Subjects":
-        targets=get_related_subjects(subject_filter)
 
-        is_lab_subject=SUBJECT_METADATA.get(subject_filter,{}).get("type")=="Lab"
-        if is_lab_subject and re.search(r"\b(list|experiment|experiments|programs|practical)\b", query.lower()):
-            targets=[subject_filter]
-        if len(targets)==1:
-            where_clause={"subject": targets[0]}
-        elif len(targets)>1:
-            where_clause={"subject": {"$in": targets}}
+# =========================================================================== #
+# Hybrid retrieval
+# =========================================================================== #
+STOP_WORDS: Set[str] = {
+    "what", "which", "when", "where", "who", "whom", "why", "how", "is", "are", "was", "were", "be", "been",
+    "the", "a", "an", "of", "in", "on", "at", "to", "for", "from", "by", "with", "about", "and", "or", "not",
+    "this", "that", "these", "those", "it", "its", "as", "do", "does", "did", "can", "could", "would", "should",
+    "me", "you", "your", "my", "i", "we", "tell", "give", "show", "explain", "describe", "define", "discuss",
+    "list", "write", "state", "mention", "brief", "short", "detail", "detailed", "please", "notes", "note",
+    "different", "types", "type", "many", "some", "all", "each", "every", "any", "between", "difference",
+    "differences", "vs", "versus", "example", "examples", "briefly", "elaborate", "meaning", "concept",
+}
 
-    sem_docs=[]
-    if db_manager:
-        search_terms=[search_query,raw_query]
-        if "Open Systems Interconnection" in search_query:
-            search_terms[0:0]=[
-                "seven layers",
-                "OSI Model",
-                "Open Systems Interconnection"
-            ]
-        if "TCP/IP model" in search_query:
-            search_terms.insert(0,"TCP/IP model")
-        search_terms.extend(
-            word for word in re.findall(r"\b[a-zA-Z0-9_-]{4,}\b",search_query)
-            if word.lower() not in {"what","this","that","with","from","about","explain"}
-        )
-        for term in search_terms:
-            sem_docs.extend(db_manager.keyword_search(term,limit=k+6,where=where_clause))
+_WORD_RE = re.compile(r"[a-z0-9]+(?:[-'+#][a-z0-9]+)*")
+_DENSE_STATE: Dict[str, Any] = {"disabled": False, "error": None}
+_DENSE_LOCK = threading.Lock()
 
-    # Short substrings like "DA" or "CN" match random substrings inside words and OCR noise!
-    kw_docs=[]
-    if db_manager and len(raw_query)>=4 and not is_short_query(raw_query):
-        keyword_queries=[raw_query]
-        subject_keyword_queries=[
-            SUBJECT_METADATA.get(subject_filter,{}).get("title",subject_filter)
-        ]
-        keyword_queries.extend(subject_keyword_queries)
 
-        for keyword_query in keyword_queries:
-            try:
-                kw_docs.extend(db_manager.keyword_search(
-                    keyword_query,
-                    limit=min(k, 4),
-                    where=where_clause
-                ))
-            except Exception:
+@dataclass
+class Passage:
+    id: str
+    text: str
+    path: str = ""
+    subject: str = ""
+    page: Optional[int] = None
+    unit: str = ""                 # "page" or "slide"
+    dense_sim: Optional[float] = None
+    lexical: float = 0.0
+    score: float = 0.0
+    via: List[str] = field(default_factory=list)
+
+    @property
+    def file(self) -> str:
+        return self.path.replace("\\", "/").rsplit("/", 1)[-1] if self.path else "Subject overview"
+
+    @property
+    def location(self) -> str:
+        if self.page is None:
+            return ""
+        return f"{self.unit} {self.page}".strip() if self.unit == "slide" else f"p. {self.page}"
+
+
+@dataclass
+class RetrievalResult:
+    query: str
+    search_query: str
+    subject: str
+    passages: List[Passage] = field(default_factory=list)
+    context: str = ""
+    dense_used: bool = False
+    lexical_used: bool = False
+    top_similarity: Optional[float] = None
+    coverage: float = 0.0
+    note: str = ""
+
+    def sources(self, snippet_chars: int = 420) -> List[Dict[str, Any]]:
+        out = []
+        for i, p in enumerate(self.passages, start=1):
+            text = re.sub(r"\s+", " ", p.text).strip()
+            out.append({
+                "id": f"S{i}",
+                "file": p.file,
+                "subject": p.subject,
+                "location": p.location,
+                "snippet": text[:snippet_chars] + ("..." if len(text) > snippet_chars else ""),
+                "score": round(p.score, 3),
+            })
+        return out
+
+
+def _tokens(text: str) -> List[str]:
+    return _WORD_RE.findall((text or "").lower())
+
+
+def _content_terms(text: str) -> List[str]:
+    seen, out = set(), []
+    for t in _tokens(text):
+        if t in STOP_WORDS or len(t) < 2 or t in seen:
+            continue
+        seen.add(t)
+        out.append(t)
+    return out
+
+
+def _case_variants(term: str) -> List[str]:
+    """Chroma's $contains is case sensitive. Generate the spellings worth trying."""
+    t = term.strip()
+    if not t:
+        return []
+    alnum = re.sub(r"[^A-Za-z0-9]", "", t)
+    if len(alnum) <= 3 or (t.isupper() and len(alnum) <= 5):
+        return list(dict.fromkeys([t.upper(), t]))          # acronym: avoid 'osi' inside 'position'
+    variants = [t, t.lower(), t.capitalize(), t.title(), t.upper() if len(alnum) <= 5 else t]
+    return list(dict.fromkeys(variants))
+
+
+def _weighted_terms(raw_query: str, search_query: str) -> Dict[str, float]:
+    """Terms the lexical ranker looks for. Words the student typed outweigh expansion padding."""
+    weights: Dict[str, float] = {}
+    for t in _content_terms(search_query):
+        weights[t] = 0.5
+    for t in _content_terms(raw_query):
+        weights[t] = 1.0
+    return weights
+
+
+def _raw_terms_for_fetch(raw_query: str, search_query: str, min_len: int) -> List[str]:
+    """Surface forms to fetch from Chroma (original casing preserved for acronym detection)."""
+    seen, out = set(), []
+    for source in (raw_query, search_query):
+        for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9+#/_-]*", source):
+            low = w.lower()
+            if low in STOP_WORDS or low in seen:
                 continue
+            is_acronym = w.isupper() and 2 <= len(w) <= 6
+            if len(w) >= min_len or is_acronym or (len(w) == 3 and source is raw_query):
+                seen.add(low)
+                out.append(w)
+    return out[:10]
 
-    seen_prefixes: Set[str]=set()
-    merged_docs: List[str]=[]
 
-    for doc in (kw_docs+sem_docs):
-        if not doc or not doc.strip():
+def _phrases(raw_query: str) -> List[str]:
+    words = [w for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9+#-]*", raw_query) if w.lower() not in STOP_WORDS]
+    return [f"{a} {b}" for a, b in zip(words, words[1:])][:3]
+
+
+def _bm25_scores(docs_tokens: List[List[str]], weights: Dict[str, float], phrases: List[str],
+                 texts: List[str], k1: float = 1.4, b: float = 0.75) -> List[Tuple[float, float]]:
+    """Return [(bm25_score, weighted_term_coverage)] per document."""
+    n = len(docs_tokens)
+    if n == 0 or not weights:
+        return [(0.0, 0.0)] * n
+    avgdl = sum(len(d) for d in docs_tokens) / n or 1.0
+    counters = [Counter(d) for d in docs_tokens]
+    df = {t: sum(1 for c in counters if t in c) for t in weights}
+    total_weight = sum(weights.values()) or 1.0
+    results = []
+    for tokens, counter, text in zip(docs_tokens, counters, texts):
+        dl = len(tokens) or 1
+        score, matched = 0.0, 0.0
+        for term, w in weights.items():
+            tf = counter.get(term, 0)
+            if not tf:
+                continue
+            idf = math.log(1.0 + (n - df[term] + 0.5) / (df[term] + 0.5))
+            score += w * idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * dl / avgdl))
+            matched += w
+        low = text.lower()
+        score += sum(1.5 for ph in phrases if ph.lower() in low)
+        results.append((score, matched / total_weight))
+    return results
+
+
+def _doc_meta(hit: Dict[str, Any]) -> Tuple[str, str, Optional[int], str]:
+    meta = hit.get("metadata") or {}
+    page, unit = None, ""
+    if meta.get("slide") is not None:
+        page, unit = meta.get("slide"), "slide"
+    elif meta.get("page") is not None:
+        page, unit = meta.get("page"), "page"
+    try:
+        page = int(page) if page is not None else None
+    except (TypeError, ValueError):
+        page = None
+    return str(meta.get("source", "")), str(meta.get("subject", "")), page, unit
+
+
+def _build_where(subject_filter: str, query: str) -> Optional[Dict[str, Any]]:
+    if not subject_filter or subject_filter == "All Subjects":
+        return None
+    targets = get_related_subjects(subject_filter)
+    is_lab = SUBJECT_METADATA.get(subject_filter, {}).get("type") == "Lab"
+    if is_lab and re.search(r"\b(list|experiment|experiments|programs|practical)\b", query.lower()):
+        targets = [subject_filter]
+    if len(targets) == 1:
+        return {"subject": targets[0]}
+    if len(targets) > 1:
+        return {"subject": {"$in": targets}}
+    return None
+
+
+def _default_embed(text: str) -> List[float]:
+    from src.embeddings.embedder import get_embedding_model
+    return get_embedding_model().encode_single(text)
+
+
+def dense_available() -> bool:
+    return not _DENSE_STATE["disabled"]
+
+
+def reset_dense_state() -> None:
+    with _DENSE_LOCK:
+        _DENSE_STATE.update({"disabled": False, "error": None})
+
+
+def warm_up() -> Dict[str, Any]:
+    """Load the vector store and the embedding model ahead of the first question."""
+    status: Dict[str, Any] = {"vector_store": False, "embedder": False}
+    store = get_vector_store()
+    status["vector_store"] = bool(store and store.collection)
+    cfg = (load_app_config().get("retrieval") or {}).get("dense", {})
+    if cfg.get("enabled", True):
+        try:
+            _default_embed("warm up")
+            status["embedder"] = True
+        except Exception as exc:  # torch / sentence-transformers missing or out of memory
+            with _DENSE_LOCK:
+                _DENSE_STATE.update({"disabled": True, "error": str(exc)[:200]})
+            log.warning("Dense retrieval disabled: %s", exc)
+    return status
+
+
+def _rrf(rank_lists: List[Tuple[List[str], float]], k: int = 60) -> Dict[str, float]:
+    scores: Dict[str, float] = {}
+    for ids, weight in rank_lists:
+        for rank, pid in enumerate(ids, start=1):
+            scores[pid] = scores.get(pid, 0.0) + weight / (k + rank)
+    return scores
+
+
+def _near_duplicate(a: Set[str], b: Set[str], threshold: float = 0.82) -> bool:
+    if not a or not b:
+        return False
+    return len(a & b) / len(a | b) >= threshold
+
+
+def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] = None, *,
+             store: Any = None, embed_fn: Optional[Callable[[str], List[float]]] = None,
+             cfg: Optional[Dict[str, Any]] = None) -> RetrievalResult:
+    """Hybrid retrieval returning ranked passages plus a ready-to-send, numbered context block."""
+    cfg = cfg if cfg is not None else (load_app_config().get("retrieval") or {})
+    subject_filter = normalize_subject_name(subject_filter) or "All Subjects"
+    raw_query = query.strip()
+    top_k = int(k or cfg.get("top_k", 10))
+    pool = int(cfg.get("candidate_pool", 40))
+    max_chars = int(cfg.get("max_context_chars", 14000))
+    broad = bool(re.search(r"\b(all|each|every|complete|entire|step[- ]by[- ]step|experiments?)\b", raw_query.lower()))
+    if broad:
+        top_k, max_chars = max(top_k, 20), int(max_chars * 1.6)
+
+    search_query = expand_query(raw_query, active_subject=subject_filter)
+    result = RetrievalResult(query=raw_query, search_query=search_query, subject=subject_filter)
+
+    store = store if store is not None else get_vector_store()
+    if not store or not getattr(store, "collection", None):
+        result.note = "vector_store_unavailable"
+        return result
+
+    where = _build_where(subject_filter, raw_query)
+    candidates: Dict[str, Passage] = {}
+
+    def register(hit: Dict[str, Any], via: str) -> Optional[Passage]:
+        text = (hit.get("text") or "").strip()
+        if not text or is_garbled_ocr(text):
+            return None
+        pid = str(hit.get("id") or hash(text[:200]))
+        passage = candidates.get(pid)
+        if passage is None:
+            path, subject, page, unit = _doc_meta(hit)
+            passage = Passage(id=pid, text=text, path=path, subject=subject, page=page, unit=unit)
+            candidates[pid] = passage
+        if via not in passage.via:
+            passage.via.append(via)
+        return passage
+
+    # ---- dense ranking -------------------------------------------------- #
+    dense_ranked: List[str] = []
+    dense_cfg = cfg.get("dense", {}) or {}
+    if dense_cfg.get("enabled", True) and (embed_fn is not None or dense_available()):
+        try:
+            vector = (embed_fn or _default_embed)(search_query)
+            for hit in store.query_dense(vector, n_results=pool, where=where):
+                passage = register(hit, "dense")
+                if passage is not None:
+                    passage.dense_sim = store.similarity_from_distance(hit["distance"])
+                    dense_ranked.append(passage.id)
+            result.dense_used = True
+        except Exception as exc:
+            if embed_fn is None:
+                with _DENSE_LOCK:
+                    _DENSE_STATE.update({"disabled": True, "error": str(exc)[:200]})
+            log.warning("Dense retrieval unavailable, using lexical only: %s", exc)
+
+    # ---- lexical ranking ------------------------------------------------ #
+    lexical_ranked: List[str] = []
+    lex_cfg = cfg.get("lexical", {}) or {}
+    weights = _weighted_terms(raw_query, search_query)
+    if lex_cfg.get("enabled", True) and weights:
+        per_term = int(lex_cfg.get("per_term_limit", 40))
+        fetch_terms = _raw_terms_for_fetch(raw_query, search_query, int(cfg.get("keyword_min_length", 4)))
+        lexical_hits: List[Tuple[Dict[str, Any], None]] = []
+        seen_ids: Set[str] = set()
+        all_terms = fetch_terms + _phrases(raw_query)
+        if hasattr(store, "search_terms"):  # hosted Postgres: one round trip for the whole question
+            batches = [store.search_terms(all_terms, limit=per_term * 3, where=where)]
+        else:                               # Chroma: one substring lookup per term
+            batches = [store.search_contains(_case_variants(term), limit=per_term, where=where) for term in all_terms]
+        for batch in batches:
+            for hit in batch:
+                if hit["id"] not in seen_ids:
+                    seen_ids.add(hit["id"])
+                    lexical_hits.append((hit, None))
+        for hit in (h for h, _ in lexical_hits):
+            register(hit, "lexical")
+        lex_pool = [candidates[i] for i in seen_ids if i in candidates]
+        if lex_pool:
+            result.lexical_used = True
+            scored = _bm25_scores([_tokens(p.text) for p in lex_pool], weights, _phrases(raw_query),
+                                  [p.text for p in lex_pool])
+            for passage, (bm25, cov) in zip(lex_pool, scored):
+                passage.lexical = bm25 * (0.5 + 0.5 * cov)
+            lexical_ranked = [p.id for p in sorted(lex_pool, key=lambda p: p.lexical, reverse=True) if p.lexical > 0]
+
+    if not candidates:
+        if re.search(r"\b(what is|define|explain|overview)\b", raw_query.lower()):
+            fallback = _subject_scope_fallback(subject_filter)
+            scope = Passage(id="scope", text=fallback, subject=subject_filter, score=0.1, via=["scope"])
+            result.passages = [scope]
+            result.context = format_context([scope])
+            result.note = "scope_fallback"
+        return result
+
+    # ---- fusion ---------------------------------------------------------- #
+    fused = _rrf([(dense_ranked, float(dense_cfg.get("weight", 1.0))),
+                  (lexical_ranked, float(lex_cfg.get("weight", 1.0)))])
+    best = max(fused.values()) if fused else 1.0
+    for pid, passage in candidates.items():
+        base = fused.get(pid, 0.0) / best if best else 0.0
+        if subject_filter != "All Subjects" and passage.subject == subject_filter:
+            base *= 1.1
+        if len(passage.text) < 120:
+            base *= 0.8
+        passage.score = base
+    ordered = sorted(candidates.values(), key=lambda p: p.score, reverse=True)
+
+    # ---- clean-up: near duplicates + size cap ---------------------------- #
+    selected: List[Passage] = []
+    shingles: List[Set[str]] = []
+    used_chars = 0
+    for passage in ordered:
+        token_set = set(_tokens(passage.text))
+        if any(_near_duplicate(token_set, other) for other in shingles):
             continue
-        if is_garbled_ocr(doc):
+        if used_chars + len(passage.text) > max_chars and selected:
             continue
+        selected.append(passage)
+        shingles.append(token_set)
+        used_chars += len(passage.text)
+        if len(selected) >= top_k:
+            break
 
-        prefix=doc.strip()[:140]
-        if prefix not in seen_prefixes:
-            seen_prefixes.add(prefix)
-            merged_docs.append(doc.strip())
+    result.passages = selected
+    result.context = format_context(selected)
 
-    if not merged_docs:
-        if re.search(r"\b(what is|define|explain|overview)\b",query.lower()):
-            return _subject_scope_fallback(subject_filter)
-        return ""
+    sims = [p.dense_sim for p in selected if p.dense_sim is not None]
+    result.top_similarity = max(sims) if sims else None
+    query_terms = [t for t in _content_terms(raw_query)]
+    if query_terms and selected:
+        joined = " ".join(p.text.lower() for p in selected[:6])
+        joined_tokens = set(_tokens(joined))
+        result.coverage = sum(1 for t in query_terms if t in joined_tokens) / len(query_terms)
+    return result
 
-    merged_context="\n\n---\n\n".join(merged_docs[:k])
-    if subject_filter!="All Subjects" and re.search(
-        r"\b(what is|define|explain)\b",query.lower()
-    ):
-        title_tokens=re.findall(
-            r"\b[a-zA-Z0-9]{4,}\b",
-            SUBJECT_METADATA.get(subject_filter,{}).get("title",subject_filter).lower()
-        )
-        topic_tokens=tuple(title_tokens)
-        if not any(token in merged_context.lower() for token in topic_tokens):
-            return _subject_scope_fallback(subject_filter)
 
-    return merged_context
+def format_context(passages: List[Passage]) -> str:
+    """Numbered excerpts. The [S#] tags are what the model cites and what the UI links to."""
+    blocks = []
+    for i, p in enumerate(passages, start=1):
+        where = f", {p.location}" if p.location else ""
+        subject = f" ({p.subject})" if p.subject else ""
+        blocks.append(f"[S{i}] {p.file}{where}{subject}\n{p.text}")
+    return "\n\n".join(blocks)
+
+
+def retrieve_context(query: str, subject_filter: str = "All Subjects", k: int = 12) -> str:
+    """Backward-compatible helper: returns the retrieved notes as one string."""
+    return "\n\n---\n\n".join(p.text for p in retrieve(query, subject_filter, k=k).passages)
+
+
+STRONG_SIMILARITY = 0.45
+
+
+def assess_relevance(result: RetrievalResult) -> Tuple[bool, Optional[str]]:
+    """
+    Anti-hallucination gate that uses retrieval evidence instead of keywords alone.
+
+    - strong semantic match            -> answer
+    - weak match + keyword evidence    -> answer
+    - nothing close                    -> guide the student instead of letting the model improvise
+    """
+    subject = result.subject
+    if subject == "All Subjects":
+        return (bool(result.passages), None if result.passages else _out_of_scope(result))
+    if not result.passages:
+        return False, _out_of_scope(result)
+    if result.note == "scope_fallback":
+        return True, None
+
+    plain_context = "\n\n".join(p.text for p in result.passages)
+    legacy_ok, _ = is_context_relevant(result.query, plain_context, subject)
+    threshold = float((load_app_config().get("retrieval") or {}).get("relevance_threshold", 0.25))
+    sim = result.top_similarity
+
+    if sim is not None:
+        if sim >= STRONG_SIMILARITY:
+            return True, None
+        if sim >= threshold and legacy_ok:
+            return True, None
+        return False, _out_of_scope(result)
+    return (True, None) if legacy_ok else (False, _out_of_scope(result))
+
+
+def _out_of_scope(result: RetrievalResult) -> str:
+    title = SUBJECT_METADATA.get(result.subject, {}).get("title", result.subject)
+    return OUT_OF_SCOPE_TEMPLATE.format(query=result.query, subject_title=title)
 
 
 def is_context_relevant(query: str,context: str,active_subject: str) -> Tuple[bool,Optional[str]]:
