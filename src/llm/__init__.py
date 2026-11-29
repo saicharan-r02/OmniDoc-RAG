@@ -1,8 +1,19 @@
-from .llm_client import get_local_ollama_models,create_groq_client,create_ollama_client,stream_llm_response
+from .llm_client import (
+    stream_chat,
+    complete_chat,
+    collect_answer,
+    verify_key,
+    list_models,
+    list_engines,
+    resolve_api_key,
+)
 
-__all__=[
-    "get_local_ollama_models",
-    "create_groq_client",
-    "create_ollama_client",
-    "stream_llm_response"
+__all__ = [
+    "stream_chat",
+    "complete_chat",
+    "collect_answer",
+    "verify_key",
+    "list_models",
+    "list_engines",
+    "resolve_api_key",
 ]
