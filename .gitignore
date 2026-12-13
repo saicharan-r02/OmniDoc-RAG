@@ -18,7 +18,6 @@ pdf_db/
 chroma.sqlite3
 *.db
 *.sqlite3
-*.zip
 
 # Frontend
 frontend/node_modules/
@@ -27,7 +26,6 @@ frontend/dist/
 
 # Logs
 logs/*.log
-
 # IDE / OS files
 .vscode/
 .idea/
