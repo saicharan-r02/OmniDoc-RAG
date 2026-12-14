@@ -2,14 +2,7 @@
 
 > **A study assistant for engineering students.** Ask about any topic in your course material and get an exam-ready explanation, with the exact file and page behind every point.
 
-[[https://img.shields.io/badge/Live%20Demo-omnidoc--rag.onrender.com-10b981?style=for-the-badge]](https://omnidoc-rag.onrender.com)
-[https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square]
-[https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square]
-[https://img.shields.io/badge/Frontend-React%20%2B%20Vite-61dafb?style=flat-square]
-[https://img.shields.io/badge/LLM-NVIDIA%20NIM-76b900?style=flat-square]
-
-**[Try the live app →](https://omnidoc-rag.onrender.com)**  
-*Sample prompts to test:* `"Explain the OSI model"` · `"Compare 1NF, 2NF, and 3NF"` · `"Explain quantum teleportation"` *(triggers the anti-hallucination relevance gate)*
+**Live Demo:** https://omnidoc-rag.onrender.com
 
 ---
 
@@ -83,7 +76,7 @@ OmniDoc-RAG/
 
 > For step-by-step instructions (including Windows commands and troubleshooting), see **[SETUP.md](SETUP.md)**. Run `python scripts/check_setup.py` at any time to check your environment.
 
-**Prerequisites:** Python 3.10+, Node.js 18+ (20 recommended), and an NVIDIA API key from <https://build.nvidia.com>.
+**Prerequisites:** Python 3.10+, Node.js 18+ (20 recommended), and an NVIDIA API key from https://build.nvidia.com.
 
 ```bash
 git clone [https://github.com/saicharan-r02/OmniDoc-RAG.git](https://github.com/saicharan-r02/OmniDoc-RAG.git)
@@ -268,7 +261,7 @@ curl -H "x-admin-token: $ADMIN_TOKEN" [https://omnidoc-rag.onrender.com/api/admi
 
 | Symptom | Fix |
 |---|---|
-| `"The study assistant is not available right now"` | `NVIDIA_API_KEY` is missing/rejected, or configured model IDs aren't available for your key. Check `LLM failure` in logs and verify model IDs at <https://build.nvidia.com> |
+| `"The study assistant is not available right now"` | `NVIDIA_API_KEY` is missing/rejected, or configured model IDs aren't available for your key. Check `LLM failure` in logs and verify model IDs at https://build.nvidia.com |
 | `"The assistant is getting a lot of questions"` | NVIDIA rate limit hit across the model chain. Wait or lower `limits.requests_per_minute` |
 | Admin status shows `dense_search: false` | `sentence-transformers` or `torch` failed to load; keyword search continues as fallback |
 | Page says `"The API is running"` | Build the frontend: `cd frontend && npm install && npm run build` |
