@@ -14,10 +14,6 @@ _VECTOR_STORE_INSTANCE=None
 
 
 def ensure_vector_db_ready(persist_dir: str="./pdf_db/chromadb",zip_path: str = "./pdf_db.zip") -> bool:
-    """
-    Ensure the vector database exists locally. If absent, attempts extraction from local zip
-    or download from cloud URL (for Render and similar cloud deployments).
-    """
     sqlite_path = os.path.join(persist_dir,"chroma.sqlite3")
     if os.path.exists(sqlite_path) and os.path.getsize(sqlite_path) > 0:
         return True
@@ -105,8 +101,6 @@ def ensure_vector_db_ready(persist_dir: str="./pdf_db/chromadb",zip_path: str = 
 
 
 class VectorStoreManager:
-    """Manages ChromaDB persistent client, collections, queries, and document additions."""
-
     def __init__(self, persist_dir: str="./pdf_db/chromadb",collection_name: str = "Document__C"):
         self.persist_dir=persist_dir
         self.collection_name=collection_name
@@ -138,7 +132,6 @@ class VectorStoreManager:
             self.collection=None
 
     def get_indexed_sources(self)->Set[str]:
-        """Fetch all unique source file paths currently stored in the collection."""
         if not self.collection:
             return set()
         try:
@@ -164,7 +157,6 @@ class VectorStoreManager:
             return set()
 
     def delete_records(self,subject: Optional[str] = None) -> int:
-        """Delete indexed records only; source documents on disk are never touched."""
         if not self.collection:
             return 0
         try:
@@ -191,7 +183,6 @@ class VectorStoreManager:
             raise RuntimeError(f"Could not delete vector records safely: {e}") from e
 
     def add_documents(self,documents: List["Document"],embeddings: np.ndarray,batch_size: int=500):
-        """Add documents and embeddings in batches."""
         if not self.collection:
             raise RuntimeError("ChromaDB collection is not initialized.")
         if len(documents)!=len(embeddings):
@@ -225,7 +216,6 @@ class VectorStoreManager:
                 print(f"Error adding batch to vector store: {e}")
 
     def query_similarity(self,query_embedding: Any,n_results: int = 8,where: Optional[Dict[str, Any]]=None,where_document: Optional[Dict[str,Any]]=None) -> List[str]:
-        """Query documents by vector similarity with dimensional safety."""
         if not self.collection:
             return []
         try:
@@ -260,7 +250,6 @@ class VectorStoreManager:
             return []
 
     def keyword_search(self,keyword: str,limit: int=8,where: Optional[Dict[str,Any]] = None,) -> List[str]:
-        """Find indexed documents containing a keyword without loading an embedding model."""
         if not self.collection or not keyword.strip():
             return []
         try:
@@ -275,12 +264,8 @@ class VectorStoreManager:
             print(f"Error searching vector store by keyword: {e}")
             return []
 
-    # ------------------------------------------------------------------ #
-    # Retrieval primitives used by src/retrieval/retriever.py
-    # ------------------------------------------------------------------ #
     @property
     def distance_space(self) -> str:
-        """Distance metric of the collection: 'l2' (Chroma default), 'cosine' or 'ip'."""
         if not self.collection:
             return "l2"
         try:
@@ -299,7 +284,6 @@ class VectorStoreManager:
         return "l2"
 
     def similarity_from_distance(self,distance: float) -> float:
-        """Convert a Chroma distance into a cosine-like similarity in [0, 1] (embeddings are unit length)."""
         space=self.distance_space
         if space=="cosine":
             sim=1.0-distance
@@ -310,7 +294,6 @@ class VectorStoreManager:
         return max(0.0,min(1.0,sim))
 
     def query_dense(self,query_embedding: Any,n_results: int=20,where: Optional[Dict[str,Any]]=None) -> List[Dict[str,Any]]:
-        """Nearest-neighbour search. Returns [{id, text, metadata, distance}] best first."""
         if not self.collection:
             return []
         try:
@@ -346,10 +329,6 @@ class VectorStoreManager:
             return []
 
     def search_contains(self,variants: List[str],limit: int=40,where: Optional[Dict[str,Any]]=None) -> List[Dict[str,Any]]:
-        """
-        Chunks containing ANY of the given strings (case variants of one term).
-        Chroma's $contains is case-sensitive, so callers pass variants such as 'osi', 'OSI', 'Osi'.
-        """
         if not self.collection:
             return []
         variants=[v for v in dict.fromkeys(v.strip() for v in variants) if v]
@@ -388,12 +367,6 @@ class VectorStoreManager:
 
 
 def get_vector_store() -> Optional[Any]:
-    """
-    Singleton getter with safe lazy initialisation.
-
-    DATABASE_URL set   -> Postgres + pgvector (Neon, Supabase, ...)  see src/vectordb/pg_store.py
-    DATABASE_URL empty -> local ChromaDB folder, exactly as before
-    """
     global _VECTOR_STORE_INSTANCE
     if _VECTOR_STORE_INSTANCE is None:
         try:

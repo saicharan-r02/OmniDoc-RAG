@@ -6,8 +6,6 @@ from src.utils.helpers import load_app_config
 
 
 class DocumentChunker:
-    """Handles recursive text splitting and document chunk metadata preparation."""
-
     def __init__(self,chunk_size: int =1000,chunk_overlap: int =200):
         self.chunk_size=chunk_size
         self.chunk_overlap=chunk_overlap
@@ -18,7 +16,6 @@ class DocumentChunker:
         )
 
     def split_documents(self,docs: List[Document],root_data_dir: str = "./PDF_Data") -> List[Document]:
-        """Split incoming documents into chunks while preserving and enriching metadata."""
         split_docs: List[Document]=[]
         for doc in docs:
             chunks=self.splitter.split_text(doc.page_content)
@@ -44,7 +41,6 @@ class DocumentChunker:
 
 
 def split_documents(docs: List[Document],root_data_dir: str ="./PDF_Data") -> List[Document]:
-    """Functional interface for chunking documents using configuration settings."""
     cfg=load_app_config()
     chunk_size=cfg.get("chunking", {}).get("chunk_size",1000)
     chunk_overlap=cfg.get("chunking", {}).get("chunk_overlap",200)

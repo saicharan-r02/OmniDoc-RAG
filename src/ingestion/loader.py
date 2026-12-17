@@ -13,7 +13,6 @@ from src.utils.helpers import load_app_config
 
 
 def is_image_pdf(pdf_doc: fitz.Document) -> bool:
-    """Check if PDF is primarily scanned images without selectable text."""
     total_text_len=0
     total_images=0
     short_text_pages=0
@@ -30,7 +29,6 @@ def is_image_pdf(pdf_doc: fitz.Document) -> bool:
     return total_images>0 and (low_text_density or mostly_short_pages)
 
 def _ocr_page(page: fitz.Page) -> Optional[str]:
-    """Extract readable text from a scanned page using the bundled OCR backend."""
     pix=page.get_pixmap(dpi=180,alpha=False)
     image=np.frombuffer(pix.samples,dtype=np.uint8).reshape(pix.height,pix.width,pix.n)
 
@@ -62,7 +60,6 @@ def _ocr_page(page: fitz.Page) -> Optional[str]:
         return None
 
 def load_single_pdf(file_path: str) -> List[Document]:
-    """Extract text from PDF file with automatic OCR fallback for scanned pages."""
     docs=[]
     pdf=fitz.open(file_path)
 
@@ -89,7 +86,6 @@ def load_single_pdf(file_path: str) -> List[Document]:
     return docs
 
 def load_single_docx(file_path: str) -> List[Document]:
-    """Extract DOCX text, tolerating corrupt embedded images or other media."""
     def load_xml_text() -> str:
         namespace="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         qualified_text=f"{{{namespace}}}t"
@@ -136,7 +132,6 @@ def load_single_docx(file_path: str) -> List[Document]:
     return []
 
 def load_single_pptx(file_path: str) -> List[Document]:
-    """Extract text from PPTX slides."""
     try:
         from pptx import Presentation
         prs=Presentation(file_path)
@@ -157,7 +152,6 @@ def load_single_pptx(file_path: str) -> List[Document]:
     return []
 
 def load_document(file_path: str) -> List[Document]:
-    """Universal document loader dispatching by extension."""
     ext=os.path.splitext(file_path)[1].lower()
     if ext==".pdf":
         return load_single_pdf(file_path)
@@ -168,10 +162,6 @@ def load_document(file_path: str) -> List[Document]:
     return []
 
 def process_directory_incrementally(root_path: str="./PDF_Data",subject_filter: Optional[str]=None,rebuild: bool=False):
-    """
-    Incrementally ingest documents from folder into the ChromaDB vector database.
-    Skips files that are already indexed in ChromaDB.
-    """
     db_manager=get_vector_store()
     embedder=get_embedding_model()
 

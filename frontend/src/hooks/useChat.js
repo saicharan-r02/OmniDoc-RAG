@@ -23,7 +23,6 @@ const toHistory = (messages) =>
     .slice(-HISTORY_TURNS)
     .map((m) => ({ role: m.role, content: m.content }));
 
-/** Session state machine: saved sessions, streaming an answer, stop, regenerate. */
 export function useChat() {
   const [sessions, setSessions] = useState(loadSessions);
   const [activeId, setActiveId] = useState(null); // null = fresh start (welcome screen)
@@ -35,7 +34,7 @@ export function useChat() {
   sessionsRef.current = sessions;
   activeRef.current = activeId;
 
-  // Persist after the UI has been quiet for a moment (not on every streamed token).
+  // debounced so it does not save on every streamed token
   useEffect(() => {
     const t = setTimeout(() => saveSessions(sessions), 700);
     return () => clearTimeout(t);
@@ -120,7 +119,7 @@ export function useChat() {
       } finally {
         if (frame) cancelAnimationFrame(frame);
         flush();
-        // A stream that ended without a "done" frame must not stay in the streaming state.
+        // stream closed without a "done" frame
         patch((m) =>
           m.state === "streaming"
             ? { ...m, state: m.content ? "done" : "error", status: null, error: m.content ? m.error : m.error || { code: "empty", message: "OmniDoc closed the connection before answering. Please try again." } }

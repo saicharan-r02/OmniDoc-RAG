@@ -141,7 +141,6 @@ test("streamChat sends no credentials, streams events and maps HTTP errors", asy
   globalThis.fetch = async () => new Response(JSON.stringify({ detail: "Too many questions" }), { status: 429 });
   await assert.rejects(() => streamChat({ question: "q" }, { onEvent() {} }), { kind: "http", status: 429, message: "Too many questions" });
 
-  // server details are never shown for other failures
   globalThis.fetch = async () => new Response(JSON.stringify({ detail: "NVIDIA key rejected" }), { status: 500 });
   await assert.rejects(() => streamChat({ question: "q" }, { onEvent() {} }), { kind: "http", status: 500, message: "Something went wrong. Please try again." });
 

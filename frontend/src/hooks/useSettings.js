@@ -8,7 +8,6 @@ export function useSettings() {
     saveSettings(settings);
   }, [settings]);
 
-  // Resolve "system" to dark/light and keep it in sync with the OS.
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {

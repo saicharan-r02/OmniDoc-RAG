@@ -1,26 +1,3 @@
-"""
-NVIDIA NIM client (OpenAI-compatible chat completions) for OmniDoc-RAG.
-
-Features
-- True token streaming over SSE (no buffering of the whole answer).
-- Engine profiles from config.yaml (auto / deep / balanced / fast / code), each an
-  ordered model chain. If a model is rate limited, missing, times out or returns a
-  5xx, the next model is tried automatically.
-- Per-model circuit breaker so a failing model is skipped for a short cooldown.
-- Reasoning ("thinking") text is separated from the final answer, whether the model
-  sends it as `reasoning_content` / `reasoning` or inline `<think>...</think>` tags.
-- The API key is always passed per request. It is never written to os.environ.
-- Optional offline fallback through a local Ollama server (OpenAI-compatible API).
-
-Events yielded by stream_chat():
-    {"type": "model",    "model": id, "label": str}
-    {"type": "shift",    "from": id, "to": id, "reason": str}
-    {"type": "reset"}                                   # discard text streamed so far
-    {"type": "thinking", "content": str}
-    {"type": "token",    "content": str}
-    {"type": "finish",   "model": id, "finish_reason": str, "ms": int}
-    {"type": "error",    "code": str, "message": str}   # terminal
-"""
 import hashlib
 import json
 import logging
@@ -40,15 +17,11 @@ _COOLDOWNS: Dict[Tuple[str, str], float] = {}
 _COOLDOWN_LOCK = threading.Lock()
 
 
-# --------------------------------------------------------------------------- #
-# Configuration helpers
-# --------------------------------------------------------------------------- #
 def _llm_cfg() -> Dict[str, Any]:
     return load_app_config().get("llm", {}) or {}
 
 
 def list_models() -> List[Dict[str, Any]]:
-    """Configured NVIDIA models (id, label, size, tier, description)."""
     return [
         {k: m.get(k, "") for k in ("id", "label", "size", "tier", "description")}
         for m in _llm_cfg().get("models", [])
@@ -56,7 +29,6 @@ def list_models() -> List[Dict[str, Any]]:
 
 
 def list_engines() -> List[Dict[str, Any]]:
-    """Engine profiles for the UI picker."""
     labels = {m["id"]: m["label"] for m in list_models()}
     engines = []
     for key, eng in (_llm_cfg().get("engines") or {}).items():
@@ -75,10 +47,6 @@ def all_model_ids() -> List[str]:
 
 
 def resolve_models(engine: Optional[str]) -> List[str]:
-    """
-    Turn an engine name into an ordered list of model ids.
-    Accepts an engine key ("deep"), a concrete model id, or anything else (-> default).
-    """
     cfg = _llm_cfg()
     engines = cfg.get("engines") or {}
     default_key = cfg.get("default_engine", "auto")
@@ -100,7 +68,6 @@ def resolve_models(engine: Optional[str]) -> List[str]:
 
 
 def resolve_api_key(user_key: Optional[str] = None) -> str:
-    """User-supplied key (Settings) wins over the server's NVIDIA_API_KEY."""
     return (user_key or "").strip() or get_nvidia_api_key()
 
 
@@ -115,9 +82,6 @@ def _label(model_id: str) -> str:
     return _model_cfg(model_id).get("label") or model_id
 
 
-# --------------------------------------------------------------------------- #
-# Targets, circuit breaker, error classification
-# --------------------------------------------------------------------------- #
 @dataclass
 class Target:
     model: str
@@ -199,11 +163,7 @@ def _classify_http(resp: requests.Response) -> LLMRequestError:
     return LLMRequestError(f"Request rejected (HTTP {status}): {text}", status, "bad_request")
 
 
-# --------------------------------------------------------------------------- #
-# <think> tag splitter (some reasoning models inline their thoughts)
-# --------------------------------------------------------------------------- #
 class ThinkSplitter:
-    """Routes text inside <think>...</think> to 'thinking' and the rest to 'token'."""
     OPEN, CLOSE = "<think>", "</think>"
 
     def __init__(self) -> None:
@@ -246,9 +206,6 @@ def strip_think(text: str) -> str:
     return text.replace("</think>", "").strip()
 
 
-# --------------------------------------------------------------------------- #
-# Low-level streaming request
-# --------------------------------------------------------------------------- #
 def _headers(api_key: str) -> Dict[str, str]:
     h = {"Content-Type": "application/json", "Accept": "text/event-stream"}
     if api_key:
@@ -264,7 +221,6 @@ def _timeouts(read_override: Optional[float] = None) -> Tuple[float, float]:
 
 def _stream_once(target: Target, messages: List[Dict[str, str]], temperature: float,
                  max_tokens: int, forward_reasoning: bool) -> Generator[Dict[str, Any], None, None]:
-    """One streaming attempt against one model. Raises LLMRequestError on failure."""
     payload: Dict[str, Any] = {
         "model": target.model,
         "messages": messages,
@@ -341,9 +297,6 @@ def _stream_once(target: Target, messages: List[Dict[str, str]], temperature: fl
         yield {"type": "finish", "model": target.model, "finish_reason": finish_reason or "stop"}
 
 
-# --------------------------------------------------------------------------- #
-# Public: cascading chat stream
-# --------------------------------------------------------------------------- #
 def _build_targets(engine: Optional[str], api_key: str) -> List[Target]:
     cfg = _llm_cfg()
     base = cfg.get("base_url", "https://integrate.api.nvidia.com/v1")
@@ -362,7 +315,6 @@ def _build_targets(engine: Optional[str], api_key: str) -> List[Target]:
 def stream_chat(messages: List[Dict[str, str]], engine: Optional[str] = None,
                 api_key: Optional[str] = None, temperature: Optional[float] = None,
                 max_tokens: Optional[int] = None) -> Generator[Dict[str, Any], None, None]:
-    """Stream a chat completion, cascading through the engine's model chain."""
     cfg = _llm_cfg()
     key = resolve_api_key(api_key)
     targets = _build_targets(engine, key)
@@ -445,13 +397,9 @@ def stream_chat(messages: List[Dict[str, str]], engine: Optional[str] = None,
     yield {"type": "error", "code": code, "message": message, "tried": errors_seen}
 
 
-# --------------------------------------------------------------------------- #
-# Public: small non-streaming helper (query rewrite, follow-up suggestions)
-# --------------------------------------------------------------------------- #
 def complete_chat(messages: List[Dict[str, str]], api_key: Optional[str] = None,
                   max_tokens: int = 300, temperature: float = 0.0,
                   timeout: float = 25.0) -> str:
-    """Short, non-streaming completion using the utility models. Returns '' on any failure."""
     cfg = _llm_cfg()
     key = resolve_api_key(api_key)
     if not key:
@@ -482,11 +430,7 @@ def complete_chat(messages: List[Dict[str, str]], api_key: Optional[str] = None,
     return ""
 
 
-# --------------------------------------------------------------------------- #
-# Public: connection test for the Settings screen
-# --------------------------------------------------------------------------- #
 def verify_key(api_key: Optional[str] = None) -> Dict[str, Any]:
-    """GET <base>/models with the key and report which configured models are visible."""
     cfg = _llm_cfg()
     key = resolve_api_key(api_key)
     if not key:
@@ -511,9 +455,6 @@ def verify_key(api_key: Optional[str] = None) -> Dict[str, Any]:
             "models_found": found, "models_missing": missing if visible else []}
 
 
-# --------------------------------------------------------------------------- #
-# Convenience helper used by the programmatic API in src/api/routes.py
-# --------------------------------------------------------------------------- #
 def collect_answer(messages: List[Dict[str, str]], engine: Optional[str] = None,
                    api_key: Optional[str] = None) -> str:
     parts: List[str] = []

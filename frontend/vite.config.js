@@ -1,8 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// In development the UI runs on :5173 and proxies /api to the FastAPI server on :10000.
-// In production `npm run build` writes frontend/dist, which api.py serves on the same origin.
+// dev server proxies /api to FastAPI; the production build is served by api.py
 const API = process.env.VITE_API_PROXY || "http://localhost:10000";
 
 export default defineConfig({

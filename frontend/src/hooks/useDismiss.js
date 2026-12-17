@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 
-/** Call onClose when the user clicks outside `ref` or presses Escape while `open`. */
 export function useDismiss(ref, open, onClose) {
   useEffect(() => {
     if (!open) return undefined;

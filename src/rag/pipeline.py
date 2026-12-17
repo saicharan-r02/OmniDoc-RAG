@@ -1,19 +1,3 @@
-"""
-End-to-end RAG pipeline as a plain (synchronous) generator of events.
-
-    run_chat(...) yields dicts for the browser:
-      status    {"stage": "searching" | "reading" | "writing", "message": str}
-      sources   {"items": [{"id": "S1", "file", "subject", "location", "snippet", "score"}]}
-      token     {"content": str}          reset {}  (discard text streamed so far)
-      followups {"items": [str, str, str]}
-      error     {"code": "unavailable" | "busy" | "failed", "message": str}   (always student-friendly)
-      done      {"ms": int, "answered": bool, "reason": str}
-
-    Which model answered, retries, reasoning text, retrieval scores and API errors are internal:
-    they go to the server log only and are never part of the event stream.
-
-It has no web-framework dependency, so it can be unit-tested and reused from scripts.
-"""
 import json
 import logging
 import re
@@ -49,7 +33,6 @@ _INTERNAL_CODE_TO_PUBLIC = {
 
 
 def public_error(internal_code: str) -> Dict[str, str]:
-    """Map an internal failure code to a message that is safe and useful for a student."""
     code = _INTERNAL_CODE_TO_PUBLIC.get(internal_code, "failed")
     return {"type": "error", "code": code, "message": FRIENDLY_ERRORS[code]}
 
@@ -68,14 +51,12 @@ def looks_like_followup(question: str, history: List[Dict[str, str]]) -> bool:
 
 
 def rewrite_query(question: str, history: List[Dict[str, str]], title: str, api_key: Optional[str]) -> str:
-    """Turn a follow-up such as 'explain the second point' into a standalone search query."""
     out = complete_chat(build_rewrite_messages(question, history, title), api_key=api_key, max_tokens=80)
     out = (out or "").strip().splitlines()[0].strip().strip('"\'`') if out else ""
     return out if 3 <= len(out) <= 300 else question
 
 
 def parse_followups(raw: str, original_question: str) -> List[str]:
-    """Accept a JSON array (preferred) or a plain list; return up to 3 clean questions."""
     items: List[str] = []
     match = re.search(r"\[.*\]", raw or "", re.S)
     if match:
@@ -200,7 +181,6 @@ def run_chat(question: str, subject: str = "All Subjects", history: Optional[Lis
 
 def run_chat_to_text(question: str, subject: str = "All Subjects", history: Optional[List[Dict[str, str]]] = None,
                      engine: Optional[str] = None, api_key: Optional[str] = None, strict: Optional[bool] = None) -> Dict[str, Any]:
-    """Blocking helper for scripts and tests: returns the final answer text and sources."""
     answer: List[str] = []
     sources: List[Dict[str, Any]] = []
     error: Optional[str] = None

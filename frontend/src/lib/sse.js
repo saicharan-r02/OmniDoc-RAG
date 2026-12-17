@@ -1,4 +1,4 @@
-// Minimal Server-Sent Events reader for fetch() streams (EventSource cannot send POST bodies or headers).
+// EventSource cannot send POST bodies or headers, so read the fetch stream by hand
 
 export function createSSEParser(onEvent) {
   let buffer = "";

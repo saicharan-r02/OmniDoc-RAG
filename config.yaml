@@ -3,18 +3,14 @@ app:
   description: "Academic RAG Assistant for Engineering Students"
   version: "3.0.0"
 
-# Storage: set DATABASE_URL (Neon / Supabase Postgres + pgvector) to use a hosted database.
-# When DATABASE_URL is empty the local ChromaDB folder below is used.
 database:
   persist_directory: "./pdf_db/chromadb"
   collection_name: "Document__C"
   cloud_zip_path: "./PDF_db.zip"
 
-# The existing vector database was built with this model, so queries MUST be
-# embedded with the same one. Do not change it without re-ingesting (--rebuild).
 embeddings:
   model_name: "all-MiniLM-L6-v2"
-  dimension: 384             # size of the vectors above; used when creating the Postgres table
+  dimension: 384       
   device: "cpu"
 
 chunking:
@@ -46,15 +42,6 @@ limits:
   requests_per_minute: 30    # per client IP, protects your NVIDIA quota on public deployments
   max_history_messages: 8
 
-# ---------------------------------------------------------------------------
-# LLM routing - NVIDIA NIM hosted API (OpenAI-compatible).
-# Set NVIDIA_API_KEY in .env (starts with "nvapi-"). Get one at build.nvidia.com
-#
-#   nvidia/nemotron-3-ultra-550b-a55b       550B flagship, best answers (deep)
-#   nvidia/nemotron-3.5-lightning-30b-a3b   30B reasoning, balanced
-#   nvidia/nemotron-3.5-bolt-e4b            very low latency (fast)
-#   poolside/laguna-xs-2.1                  specialised for code (labs)
-# ---------------------------------------------------------------------------
 llm:
   provider: "nvidia"
   base_url: "https://integrate.api.nvidia.com/v1"
@@ -64,10 +51,10 @@ llm:
   max_tokens: 4096
   connect_timeout_seconds: 10
   read_timeout_seconds: 120
-  max_retries: 2             # extra attempts per model for transient errors
+  max_retries: 2           
   retry_base_seconds: 1.0
   retry_max_seconds: 8.0
-  circuit_cooldown_seconds: 30   # a model that just failed is skipped for this long
+  circuit_cooldown_seconds: 30   
 
   models:
     - id: "nvidia/nemotron-3-ultra-550b-a55b"
@@ -90,10 +77,7 @@ llm:
       size: "XS"
       tier: "code"
       description: "Tuned for code. Use for lab programs and SQL."
-      # extra_body: {}      # optional per-model request fields merged into the payload
 
-  # What the engine picker shows. The first model is tried first; the rest are
-  # automatic fallbacks (rate limit, timeout, 5xx, model not found).
   engines:
     auto:
       label: "Auto"
@@ -131,12 +115,10 @@ llm:
         - "nvidia/nemotron-3-ultra-550b-a55b"
         - "nvidia/nemotron-3.5-lightning-30b-a3b"
 
-  # Small helper calls (rewriting follow-up questions, suggesting next questions).
   utility_models:
     - "nvidia/nemotron-3.5-bolt-e4b"
     - "nvidia/nemotron-3.5-lightning-30b-a3b"
 
-  # Optional offline fallback through a local Ollama server (OpenAI-compatible API).
   local_fallback:
     enabled: false
     base_url: "http://localhost:11434/v1"

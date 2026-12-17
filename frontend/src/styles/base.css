@@ -76,7 +76,7 @@ kbd {
   padding: 1px 6px;
 }
 
-/* ---- buttons ------------------------------------------------------------ */
+/* buttons */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -187,7 +187,6 @@ kbd {
   padding: 0 8px;
 }
 
-/* Subject code: a small index tab tinted by category hue (set via --hue on an ancestor). */
 .code {
   --fg: oklch(var(--tab-l) 0.12 var(--hue, 250));
   display: inline-grid;

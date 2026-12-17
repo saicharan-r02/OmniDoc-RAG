@@ -1,14 +1,10 @@
-"""
-Copy your existing local ChromaDB collection into Postgres + pgvector.
+"""Copy the local ChromaDB collection into Postgres + pgvector.
 
     python scripts/migrate_chroma_to_pgvector.py                 # copy, then verify
-    python scripts/migrate_chroma_to_pgvector.py --reset         # empty the Postgres table first
-    python scripts/migrate_chroma_to_pgvector.py --verify-only   # only compare counts and test a query
+    python scripts/migrate_chroma_to_pgvector.py --reset         # empty the table first
+    python scripts/migrate_chroma_to_pgvector.py --verify-only   # compare counts only
 
-- Reads DATABASE_URL from .env (or the environment).
-- Embeddings are copied as they are, so nothing is re-embedded and no embedding model is loaded.
-- Safe to re-run: rows keep their Chroma ids and existing ids are skipped, so an interrupted copy resumes.
-- Your Chroma folder is only read, never modified.
+Reads DATABASE_URL from .env. Embeddings are copied as-is, so re-running resumes an interrupted copy.
 """
 import argparse
 import os

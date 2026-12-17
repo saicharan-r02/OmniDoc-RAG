@@ -1,18 +1,3 @@
-"""
-Postgres + pgvector storage for OmniDoc-RAG (works with Neon, Supabase or any Postgres 14+).
-
-It implements the same methods the rest of the app already uses on the Chroma store
-(query_dense, search_contains, similarity_from_distance, add_documents, get_indexed_sources,
-delete_records, collection.count), so retrieval and ingestion code does not change.
-
-Search strategy
-- Dense: exact cosine search with pgvector (`<=>`). For a few tens of thousands of chunks an exact
-  scan takes milliseconds, gives perfect recall even with a subject filter, and needs no ANN index.
-- Lexical: Postgres full-text search (GIN index on a generated tsvector), ranked with ts_rank_cd.
-  It is case-insensitive, stems words ("layers" finds "layer") and supports exact phrases.
-
-Select it by setting DATABASE_URL. Without that variable the app keeps using local ChromaDB.
-"""
 import json
 import logging
 import os
@@ -27,19 +12,17 @@ TS_CONFIG = "english"
 
 
 def vector_literal(values: Any) -> str:
-    """pgvector text format: '[0.1,0.2,...]' (cast with ::vector in SQL, no extra Python package needed)."""
     if hasattr(values, "tolist"):
         values = values.tolist()
     return "[" + ",".join(f"{float(v):.7g}" for v in values) + "]"
 
 
 def clean_text(text: str) -> str:
-    """Postgres text cannot hold NUL bytes, and PDF extraction sometimes produces them."""
+    # Postgres rejects NUL bytes and PDF extraction sometimes produces them
     return (text or "").replace("\x00", "")
 
 
 def build_where(where: Optional[Dict[str, Any]], prefix: str = "WHERE") -> Tuple[str, List[Any]]:
-    """Translate the {'subject': ...} filters used by the retriever into SQL."""
     if not where:
         return "", []
     if set(where) != {"subject"}:
@@ -53,10 +36,6 @@ def build_where(where: Optional[Dict[str, Any]], prefix: str = "WHERE") -> Tuple
 
 
 def build_tsquery_text(variants: List[str]) -> str:
-    """
-    Turn case variants of one term (['OSI', 'osi']) or a phrase (['osi model']) into websearch syntax.
-    Different spellings collapse to one lowercase term; several terms are OR-ed; phrases are quoted.
-    """
     terms: List[str] = []
     for v in variants:
         t = re.sub(r'["\\]', " ", (v or "").lower()).strip().lstrip("-").strip()
@@ -67,8 +46,7 @@ def build_tsquery_text(variants: List[str]) -> str:
 
 
 class _Collection:
-    """Small shim so code written for Chroma (`store.collection.count()`) keeps working."""
-
+    # so store.collection.count() works the same as on the Chroma store
     def __init__(self, store: "PgVectorStore"):
         self._store = store
 
@@ -93,9 +71,6 @@ class PgVectorStore:
             log.error("Postgres vector store unavailable: %s", exc.__class__.__name__ + ": " + str(exc).split("\n")[0][:200])
             self.collection = None
 
-    # ------------------------------------------------------------------ #
-    # Connection
-    # ------------------------------------------------------------------ #
     @staticmethod
     def _open_pool(database_url: str):
         if not database_url:
@@ -129,9 +104,6 @@ class PgVectorStore:
                 cur.execute(sql, params or [])
                 return cur.rowcount
 
-    # ------------------------------------------------------------------ #
-    # Schema
-    # ------------------------------------------------------------------ #
     def schema_statements(self) -> List[str]:
         return [
             "CREATE EXTENSION IF NOT EXISTS vector",
@@ -153,9 +125,6 @@ class PgVectorStore:
         for statement in self.schema_statements():
             self._execute(statement)
 
-    # ------------------------------------------------------------------ #
-    # Same surface as VectorStoreManager
-    # ------------------------------------------------------------------ #
     def count(self) -> int:
         return int(self._fetch(f"SELECT count(*) FROM {TABLE}")[0][0])
 
@@ -170,7 +139,6 @@ class PgVectorStore:
         return {row[0] for row in self._fetch(f"SELECT DISTINCT source FROM {TABLE}") if row[0]}
 
     def delete_records(self, subject: Optional[str] = None) -> int:
-        """Delete indexed rows only; source documents on disk are never touched."""
         if subject:
             return self._execute(f"DELETE FROM {TABLE} WHERE subject = %s", [subject])
         return self._execute(f"DELETE FROM {TABLE}")
@@ -205,14 +173,12 @@ class PgVectorStore:
                     cur.executemany(sql, rows)
 
     def insert_raw(self, rows: List[Tuple[str, str, str, Dict[str, Any], str, Any]]) -> None:
-        """Insert (id, subject, source, metadata, content, embedding) rows keeping their ids (used by the migration)."""
         sql = (f"INSERT INTO {TABLE} (id, subject, source, metadata, content, embedding) "
                f"VALUES (%s, %s, %s, %s::jsonb, %s, %s::vector) ON CONFLICT (id) DO NOTHING")
         self.insert_rows(sql, [(i, s, src, json.dumps(m, default=str), clean_text(c), vector_literal(e))
                                for i, s, src, m, c, e in rows])
 
     def query_dense(self, query_embedding: Any, n_results: int = 20, where: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        """Nearest chunks by cosine distance. Returns [{id, text, metadata, distance}] best first."""
         if not self.collection:
             return []
         try:
@@ -243,17 +209,12 @@ class PgVectorStore:
             return []
 
     def search_contains(self, variants: List[str], limit: int = 40, where: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        """Chunks matching a term or phrase (any case variant), best full-text rank first."""
         if not self.collection:
             return []
         query_text = build_tsquery_text(variants)
         return self._search_text(query_text, limit, where) if query_text else []
 
     def search_terms(self, terms: List[str], limit: int = 120, where: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        """
-        Every term and phrase of a question in ONE query (terms OR-ed, chunks matching more of them rank higher).
-        A hosted database is a network hop away, so one round trip beats one query per term.
-        """
         if not self.collection:
             return []
         parts = [build_tsquery_text([t]) for t in terms]

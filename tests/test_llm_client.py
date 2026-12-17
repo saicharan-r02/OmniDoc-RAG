@@ -1,4 +1,3 @@
-"""Tests for the NVIDIA NIM client against a local mock server (no network, no API key needed)."""
 import json
 import threading
 import unittest

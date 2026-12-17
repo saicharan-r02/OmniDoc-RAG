@@ -5,7 +5,7 @@
   overflow: hidden;
 }
 
-/* ---- sidebar ------------------------------------------------------------ */
+/* sidebar */
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -158,7 +158,7 @@
   gap: 2px;
 }
 
-/* ---- main column -------------------------------------------------------- */
+/* main column */
 .main {
   display: flex;
   flex-direction: column;
@@ -257,7 +257,7 @@
   font-weight: 500;
 }
 
-/* ---- welcome ------------------------------------------------------------ */
+/* welcome */
 .welcome {
   position: relative;
   min-height: 100%;
@@ -363,7 +363,7 @@
   transform: translateX(0) rotate(90deg);
 }
 
-/* ---- composer ----------------------------------------------------------- */
+/* composer */
 .composer-wrap {
   flex: none;
   padding: 6px 20px calc(10px + env(safe-area-inset-bottom));
@@ -437,7 +437,7 @@
   color: var(--muted);
 }
 
-/* ---- responsive --------------------------------------------------------- */
+/* responsive */
 @media (max-width: 860px) {
   .app {
     grid-template-columns: minmax(0, 1fr);

@@ -1,11 +1,3 @@
-"""
-Prompt construction for OmniDoc-RAG.
-
-Instead of one giant template string, requests use the chat format:
-  system  -> role, grounding rules, answer style
-  history -> previous turns (only to resolve references like "explain the second point")
-  user    -> numbered notes excerpts [S1], [S2]... plus the student's question
-"""
 from typing import Dict, List, Optional
 
 SYSTEM_PROMPT = """You are OmniDoc, a study assistant for engineering students. You answer from the student's own course notes, which are supplied as numbered excerpts like [S1], [S2].
@@ -99,7 +91,6 @@ def _clip(text: str, limit: int) -> str:
 def build_messages(subject_title: str, question: str, context: str,
                    history: Optional[List[Dict[str, str]]] = None, strict: bool = True,
                    max_history: int = 8) -> List[Dict[str, str]]:
-    """Chat-format messages for the NVIDIA API."""
     messages: List[Dict[str, str]] = [{"role": "system", "content": build_system_prompt(subject_title, strict)}]
 
     for turn in (history or [])[-max_history:]:

@@ -11,10 +11,6 @@ async function getJson(path) {
 export const getHealth = () => getJson("/api/health");
 export const getSubjects = () => getJson("/api/subjects");
 
-/**
- * POST /api/chat and call onEvent for every server-sent event.
- * Rejects with {kind: "http" | "network", status?, message}. Abort via the signal.
- */
 export async function streamChat(payload, { signal, onEvent }) {
   let res;
   try {

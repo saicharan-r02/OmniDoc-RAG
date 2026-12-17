@@ -1,14 +1,3 @@
-"""
-OmniDoc-RAG API (FastAPI).
-
-  GET  /api/health       {"status", "ready"}  (public, reveals nothing about the setup)
-  GET  /api/subjects     subjects grouped by category, with sample questions
-  POST /api/chat         Server-Sent Events: status, sources, token, followups, error, done
-  GET  /api/admin/status detailed diagnostics, only when ADMIN_TOKEN is set and sent as x-admin-token
-  /                      the React app built by Vite (frontend/dist)
-
-The API key and model names live on the server only. Nothing in a public response mentions them.
-"""
 import asyncio
 import json
 import logging
@@ -57,9 +46,6 @@ DIST = ROOT / "frontend" / "dist"
 limiter = RateLimiter(limit=int((CONFIG.get("limits") or {}).get("requests_per_minute", 30)), window=60.0)
 
 
-# --------------------------------------------------------------------------- #
-# Request models
-# --------------------------------------------------------------------------- #
 class HistoryItem(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(max_length=8000)
@@ -73,9 +59,6 @@ class ChatRequest(BaseModel):
     strict: Optional[bool] = Field(default=None, description="Optional; defaults to features.notes_only in config.yaml")
 
 
-# --------------------------------------------------------------------------- #
-# App lifecycle
-# --------------------------------------------------------------------------- #
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
@@ -84,7 +67,7 @@ async def lifespan(app: FastAPI):
         torch.set_grad_enabled(False)
     except Exception:
         pass
-    # Warm the vector DB and embedding model without delaying the port binding.
+    # warm up in the background so the port binds right away
     threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
     if not get_nvidia_api_key():
         log.warning("NVIDIA_API_KEY is not set. Questions cannot be answered until it is added to .env or the host's environment.")
@@ -103,7 +86,6 @@ app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=Fal
 
 
 def _category_label(label: str) -> str:
-    """'🤖 AI & Data Science' -> 'AI & Data Science'."""
     return re.sub(r"^[^\w]+", "", label).strip()
 
 
@@ -112,10 +94,6 @@ def _sse(event: Dict[str, Any]) -> str:
 
 
 async def _pump(generator, request: Request) -> AsyncGenerator[Optional[Dict[str, Any]], None]:
-    """
-    Run the (blocking) pipeline generator in a worker thread and forward events as they happen.
-    Yields None every ~10 s as a heartbeat so proxies do not close an idle connection.
-    """
     loop = asyncio.get_running_loop()
     queue: "asyncio.Queue[Any]" = asyncio.Queue()
     stop = threading.Event()
@@ -152,7 +130,7 @@ async def _pump(generator, request: Request) -> AsyncGenerator[Optional[Dict[str
             except asyncio.TimeoutError:
                 if await request.is_disconnected():
                     break
-                yield None
+                yield None  # heartbeat so proxies keep the stream open
                 continue
             if item is end:
                 break
@@ -161,18 +139,13 @@ async def _pump(generator, request: Request) -> AsyncGenerator[Optional[Dict[str
         stop.set()
 
 
-# --------------------------------------------------------------------------- #
-# API routes
-# --------------------------------------------------------------------------- #
 @app.get("/api/health", tags=["System"])
 async def health() -> Dict[str, Any]:
-    """Public and deliberately boring: the interface only needs to know if answers can be produced."""
     return {"status": "ok", "ready": bool(get_nvidia_api_key())}
 
 
 @app.get("/api/admin/status", tags=["Admin"], include_in_schema=False)
 async def admin_status(request: Request) -> JSONResponse:
-    """Owner diagnostics (chunk count, models, search mode). Disabled unless ADMIN_TOKEN is set."""
     expected = os.getenv("ADMIN_TOKEN", "").strip()
     if not expected or request.headers.get("x-admin-token", "") != expected:
         raise HTTPException(status_code=404, detail="Not found")
@@ -240,9 +213,6 @@ async def chat(req: ChatRequest, request: Request):
         "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
 
-# --------------------------------------------------------------------------- #
-# Frontend (Vite build output)
-# --------------------------------------------------------------------------- #
 SETUP_PAGE = """<!doctype html><meta charset="utf-8"><title>OmniDoc-RAG</title>
 <style>body{font:16px/1.6 system-ui;max-width:640px;margin:12vh auto;padding:0 20px;color:#1b2540}
 code,pre{background:#eef2fb;border-radius:6px;padding:2px 6px}pre{padding:14px;overflow:auto}</style>

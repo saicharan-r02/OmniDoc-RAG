@@ -1,4 +1,3 @@
-"""Pipeline tests with retrieval and the LLM stubbed out."""
 import json
 import unittest
 from unittest import mock

@@ -42,7 +42,6 @@ DEFAULT_CONFIG={
 }
 
 def normalize_subject_name(subject: Optional[str]) -> Optional[str]:
-    """Return the canonical database subject key regardless of case, title or alias."""
     if subject is None:
         return None
 
@@ -70,7 +69,6 @@ def normalize_subject_name(subject: Optional[str]) -> Optional[str]:
     return raw
 
 def load_app_config(config_path: str="./config.yaml") -> Dict[str, Any]:
-    """Load configuration from YAML file with fallback to defaults."""
     if os.path.exists(config_path):
         try:
             with open(config_path,"r",encoding="utf-8") as f:
@@ -83,7 +81,6 @@ def load_app_config(config_path: str="./config.yaml") -> Dict[str, Any]:
 
 
 def get_nvidia_api_key() -> str:
-    """Return the server-side NVIDIA API key (env var named in config, default NVIDIA_API_KEY)."""
     env_name=load_app_config().get("llm",{}).get("api_key_env","NVIDIA_API_KEY")
     return os.getenv(env_name,"").strip()
 
@@ -318,6 +315,5 @@ SUBJECT_NAME_ABBREV = {
 
 
 def is_short_query(query: str) -> bool:
-    """Returns True if the query is a single abbreviation or very short query (<= 3 words)."""
     words=query.strip().split()
     return len(words)<=3 or (len(words)<=5 and all(len(w)<=5 for w in words))

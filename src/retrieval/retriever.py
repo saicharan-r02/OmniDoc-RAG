@@ -1,19 +1,3 @@
-"""
-Retrieval for OmniDoc-RAG.
-
-Pipeline (see retrieve()):
-  1. expand_query()      subject-aware abbreviation / topic expansion
-  2. dense search        embeds the query with the SAME model used at ingestion
-                         (all-MiniLM-L6-v2) and runs a nearest-neighbour search in ChromaDB
-  3. lexical search      exact-term candidates (case variants, so "OSI" and "osi" both hit)
-                         re-scored locally with BM25 using word-boundary matching
-  4. fusion              Reciprocal Rank Fusion of both ranked lists
-  5. clean-up            OCR-noise filter, near-duplicate removal, context size cap
-  6. relevance gate      decides whether the notes really cover the question
-
-Everything degrades gracefully: if the embedding model cannot load (for example on a very
-small server) retrieval continues with the lexical ranker only.
-"""
 import logging
 import math
 import re
@@ -38,7 +22,6 @@ log = logging.getLogger("omnidoc.retrieval")
 
 
 def _subject_scope_fallback(subject: str) -> str:
-    """Provide minimal selected-subject evidence when its notes have no readable text."""
     if subject in SUBJECT_SCOPE_CONTEXT:
         return SUBJECT_SCOPE_CONTEXT[subject]
 
@@ -53,10 +36,6 @@ def _subject_scope_fallback(subject: str) -> str:
 
 
 def expand_query(query: str,active_subject: str="All Subjects") -> str:
-    """
-    Intelligently expands student queries using active-subject context without cross-polluting.
-    Handles subject-specific abbreviations, common typos, and subject/lab overview questions.
-    """
     active_subject=normalize_subject_name(active_subject) or "All Subjects"
     raw=query.strip()
     cleaned=raw.lower()
@@ -147,10 +126,6 @@ def expand_query(query: str,active_subject: str="All Subjects") -> str:
     return raw
 
 def get_related_subjects(subject: str) -> List[str]:
-    """
-    Returns related subject labels for multi-collection/subject retrieval filtering.
-    For instance, linking Lab and Theory notes together.
-    """
     subject=normalize_subject_name(subject)
     if not subject or subject=="All Subjects":
         return []
@@ -192,13 +167,6 @@ def get_related_subjects(subject: str) -> List[str]:
 
 
 def is_garbled_ocr(text: str) -> bool:
-    """
-    Detects OCR artifact noise chunks with multiple heuristics:
-    - Too short (single chars, page numbers, stray OCR fragments)
-    - Contains unicode replacement chars (\ufffd = broken OCR character)
-    - Very few real English words (word density)
-    - Low alphanumeric ratio
-    """
     if not text:
         return True
     cleaned=text.strip()
@@ -225,11 +193,6 @@ def is_garbled_ocr(text: str) -> bool:
     return False
 
 
-
-
-# =========================================================================== #
-# Hybrid retrieval
-# =========================================================================== #
 STOP_WORDS: Set[str] = {
     "what", "which", "when", "where", "who", "whom", "why", "how", "is", "are", "was", "were", "be", "been",
     "the", "a", "an", "of", "in", "on", "at", "to", "for", "from", "by", "with", "about", "and", "or", "not",
@@ -312,7 +275,7 @@ def _content_terms(text: str) -> List[str]:
 
 
 def _case_variants(term: str) -> List[str]:
-    """Chroma's $contains is case sensitive. Generate the spellings worth trying."""
+    # Chroma's $contains is case sensitive
     t = term.strip()
     if not t:
         return []
@@ -324,7 +287,6 @@ def _case_variants(term: str) -> List[str]:
 
 
 def _weighted_terms(raw_query: str, search_query: str) -> Dict[str, float]:
-    """Terms the lexical ranker looks for. Words the student typed outweigh expansion padding."""
     weights: Dict[str, float] = {}
     for t in _content_terms(search_query):
         weights[t] = 0.5
@@ -334,7 +296,6 @@ def _weighted_terms(raw_query: str, search_query: str) -> Dict[str, float]:
 
 
 def _raw_terms_for_fetch(raw_query: str, search_query: str, min_len: int) -> List[str]:
-    """Surface forms to fetch from Chroma (original casing preserved for acronym detection)."""
     seen, out = set(), []
     for source in (raw_query, search_query):
         for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9+#/_-]*", source):
@@ -355,7 +316,6 @@ def _phrases(raw_query: str) -> List[str]:
 
 def _bm25_scores(docs_tokens: List[List[str]], weights: Dict[str, float], phrases: List[str],
                  texts: List[str], k1: float = 1.4, b: float = 0.75) -> List[Tuple[float, float]]:
-    """Return [(bm25_score, weighted_term_coverage)] per document."""
     n = len(docs_tokens)
     if n == 0 or not weights:
         return [(0.0, 0.0)] * n
@@ -423,7 +383,6 @@ def reset_dense_state() -> None:
 
 
 def warm_up() -> Dict[str, Any]:
-    """Load the vector store and the embedding model ahead of the first question."""
     status: Dict[str, Any] = {"vector_store": False, "embedder": False}
     store = get_vector_store()
     status["vector_store"] = bool(store and store.collection)
@@ -456,7 +415,6 @@ def _near_duplicate(a: Set[str], b: Set[str], threshold: float = 0.82) -> bool:
 def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] = None, *,
              store: Any = None, embed_fn: Optional[Callable[[str], List[float]]] = None,
              cfg: Optional[Dict[str, Any]] = None) -> RetrievalResult:
-    """Hybrid retrieval returning ranked passages plus a ready-to-send, numbered context block."""
     cfg = cfg if cfg is not None else (load_app_config().get("retrieval") or {})
     subject_filter = normalize_subject_name(subject_filter) or "All Subjects"
     raw_query = query.strip()
@@ -492,7 +450,7 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
             passage.via.append(via)
         return passage
 
-    # ---- dense ranking -------------------------------------------------- #
+    # dense
     dense_ranked: List[str] = []
     dense_cfg = cfg.get("dense", {}) or {}
     if dense_cfg.get("enabled", True) and (embed_fn is not None or dense_available()):
@@ -510,7 +468,7 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
                     _DENSE_STATE.update({"disabled": True, "error": str(exc)[:200]})
             log.warning("Dense retrieval unavailable, using lexical only: %s", exc)
 
-    # ---- lexical ranking ------------------------------------------------ #
+    # lexical
     lexical_ranked: List[str] = []
     lex_cfg = cfg.get("lexical", {}) or {}
     weights = _weighted_terms(raw_query, search_query)
@@ -549,7 +507,7 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
             result.note = "scope_fallback"
         return result
 
-    # ---- fusion ---------------------------------------------------------- #
+    # fusion
     fused = _rrf([(dense_ranked, float(dense_cfg.get("weight", 1.0))),
                   (lexical_ranked, float(lex_cfg.get("weight", 1.0)))])
     best = max(fused.values()) if fused else 1.0
@@ -562,7 +520,7 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
         passage.score = base
     ordered = sorted(candidates.values(), key=lambda p: p.score, reverse=True)
 
-    # ---- clean-up: near duplicates + size cap ---------------------------- #
+    # near duplicates and size cap
     selected: List[Passage] = []
     shingles: List[Set[str]] = []
     used_chars = 0
@@ -592,7 +550,6 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
 
 
 def format_context(passages: List[Passage]) -> str:
-    """Numbered excerpts. The [S#] tags are what the model cites and what the UI links to."""
     blocks = []
     for i, p in enumerate(passages, start=1):
         where = f", {p.location}" if p.location else ""
@@ -602,7 +559,6 @@ def format_context(passages: List[Passage]) -> str:
 
 
 def retrieve_context(query: str, subject_filter: str = "All Subjects", k: int = 12) -> str:
-    """Backward-compatible helper: returns the retrieved notes as one string."""
     return "\n\n---\n\n".join(p.text for p in retrieve(query, subject_filter, k=k).passages)
 
 
@@ -610,13 +566,6 @@ STRONG_SIMILARITY = 0.45
 
 
 def assess_relevance(result: RetrievalResult) -> Tuple[bool, Optional[str]]:
-    """
-    Anti-hallucination gate that uses retrieval evidence instead of keywords alone.
-
-    - strong semantic match            -> answer
-    - weak match + keyword evidence    -> answer
-    - nothing close                    -> guide the student instead of letting the model improvise
-    """
     subject = result.subject
     if subject == "All Subjects":
         return (bool(result.passages), None if result.passages else _out_of_scope(result))
@@ -645,12 +594,6 @@ def _out_of_scope(result: RetrievalResult) -> str:
 
 
 def is_context_relevant(query: str,context: str,active_subject: str) -> Tuple[bool,Optional[str]]:
-    """
-    Pre-LLM Relevance & Anti-Hallucination Gate.
-    Verifies if the retrieved context actually covers the requested concept for the active subject.
-    If completely out-of-scope (e.g. asking "Data Analysis" in "Java Programming"), returns a clear
-    subject-specific guidance message rather than letting the LLM hallucinate general knowledge.
-    """
     active_subject=normalize_subject_name(active_subject) or active_subject
 
     if active_subject=="All Subjects":

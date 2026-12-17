@@ -20,8 +20,6 @@ _EMBEDDER_INSTANCE=None
 
 
 class EmbeddingModel:
-    """Wrapper class for generating text embeddings using SentenceTransformer."""
-
     def __init__(self,model_name: str ="all-MiniLM-L6-v2",device: str = "cpu"):
         self.model_name=model_name
         self.device=device
@@ -37,7 +35,6 @@ class EmbeddingModel:
             raise
 
     def encode(self,texts: Union[str,List[str]],show_progress_bar: bool=False) -> np.ndarray:
-        """Generate embedding vector(s) for string or list of strings."""
         if not self.model:
             raise ValueError("Embedding model is not initialized.")
         if isinstance(texts,str):
@@ -46,7 +43,6 @@ class EmbeddingModel:
         return embeddings
 
     def encode_single(self,text: str) -> List[float]:
-        """Generate a single 1D embedding list of floats for a query string."""
         emb=self.model.encode(text,show_progress_bar=False)
         if isinstance(emb,np.ndarray):
             if emb.ndim==2:
@@ -56,7 +52,6 @@ class EmbeddingModel:
 
 
 def get_embedding_model(model_name: str=None) -> EmbeddingModel:
-    """Singleton getter for the shared embedding model."""
     global _EMBEDDER_INSTANCE
     if _EMBEDDER_INSTANCE is None:
         cfg=load_app_config()

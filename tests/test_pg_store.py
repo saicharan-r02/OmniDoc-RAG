@@ -1,4 +1,3 @@
-"""Postgres store tests with a recording fake connection pool (no database or psycopg needed)."""
 import os
 import unittest
 from contextlib import contextmanager

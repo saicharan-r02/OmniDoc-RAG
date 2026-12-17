@@ -1,4 +1,3 @@
-"""Small, dependency-free helpers for the HTTP layer."""
 import threading
 import time
 from collections import defaultdict, deque
@@ -6,8 +5,6 @@ from typing import Deque, Dict, Optional
 
 
 class RateLimiter:
-    """Sliding-window limiter: at most `limit` requests per `window` seconds per client key."""
-
     def __init__(self, limit: int = 30, window: float = 60.0, clock=time.monotonic):
         self.limit = limit
         self.window = window
@@ -52,8 +49,8 @@ class RateLimiter:
 
 
 def client_ip(forwarded_for: Optional[str], direct_host: Optional[str]) -> str:
-    """Render and most proxies put the real client first in X-Forwarded-For."""
     if forwarded_for:
+        # Render and most proxies put the real client first
         first = forwarded_for.split(",")[0].strip()
         if first:
             return first

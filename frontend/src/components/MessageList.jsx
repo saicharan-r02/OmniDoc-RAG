@@ -18,14 +18,12 @@ export default function MessageList({ session, subjectsByKey, fallbackSubject, o
     setAway(!nearBottom);
   }, []);
 
-  // New conversation or a freshly sent question: jump to the end and keep following.
   useLayoutEffect(() => {
     stick.current = true;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [session.id, messages.length]);
 
-  // While tokens stream in, follow them unless the reader scrolled up.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;

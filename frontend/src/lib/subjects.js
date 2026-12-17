@@ -15,7 +15,6 @@ const OVERRIDES = {
   "All Subjects": "ALL",
 };
 
-/** Short badge text for a subject, e.g. "CN Notes" -> "CN". */
 export function subjectCode(key) {
   if (OVERRIDES[key]) return OVERRIDES[key];
   const first = (key || "").split(/\s+/)[0].replace(/[^A-Za-z0-9]/g, "");

@@ -1,11 +1,3 @@
-"""
-Check that this machine is ready to run OmniDoc-RAG, and say exactly how to fix anything that is not.
-
-    python scripts/check_setup.py
-
-It only reads things. Secrets are never printed (it says "set" or "missing").
-Exit code 0 means ready, 1 means something needs fixing.
-"""
 import importlib
 import os
 import shutil
@@ -25,7 +17,6 @@ REQUIRED_PACKAGES = [
 
 
 def parse_env(path: Path) -> Dict[str, str]:
-    """Tiny .env reader (KEY=VALUE lines, # comments, optional quotes)."""
     values: Dict[str, str] = {}
     if not path.exists():
         return values

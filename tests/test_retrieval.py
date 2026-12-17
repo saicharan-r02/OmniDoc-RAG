@@ -1,4 +1,3 @@
-"""Retrieval tests with an in-memory stand-in for ChromaDB (no model download needed)."""
 import math
 import unittest
 
@@ -9,7 +8,6 @@ TOPICS = ["osi", "layer", "tcp", "udp", "java", "class", "sql", "normalization",
 
 
 def embed(text: str):
-    """Toy bag-of-topics embedding, L2-normalised like all-MiniLM-L6-v2."""
     low = text.lower()
     vec = [float(low.count(t)) for t in TOPICS] + [0.3]  # constant bias keeps every vector non-zero, like real embeddings
     norm = math.sqrt(sum(v * v for v in vec))
@@ -27,8 +25,6 @@ class FakeCollection:
 
 
 class FakeStore:
-    """Implements the subset of VectorStoreManager that retrieve() relies on."""
-
     def __init__(self, rows):
         self.rows = rows
         self.collection = FakeCollection(rows)
