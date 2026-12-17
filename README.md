@@ -115,34 +115,34 @@ cd frontend && npm run dev           # Terminal 2: UI on http://localhost:5173 (
 
 | Home — All Subjects | Exam-Ready Response with Citations | Anti-Hallucination Relevance Gate |
 |---|---|---|
-| [docs/screenshots/home.png] | [assets/ml-response.png] | [docs/screenshots/relevance-gate.png] |
+| ![Home](docs/screenshots/home.png) | ![ML Response](assets/ml-response.png) | ![Relevance Gate](docs/screenshots/relevance-gate.png) |
 
 <details>
 <summary><strong>More screenshots</strong> (Subject Picker, DL, DBMS, CN, History, Settings, Light Mode)</summary>
 
 ### Subject Picker
-[docs/screenshots/workflow.png]
+[Subject Picker](docs/screenshots/workflow.png)
 
 ### Machine Learning — Subject Context & Sample Questions
-[assets/ml-subject.png]
+[ML Subject](assets/ml-subject.png)
 
 ### Neural Networks & Deep Learning — Detailed Response
-[assets/dl-response.png]
+[DL Response](assets/dl-response.png)
 
 ### DBMS — Normalization Answer with Sources
-[assets/dbms-response.png]
+[DBMS Response](assets/dbms-response.png)
 
 ### Computer Networks — OSI Model (All Sources Expanded)
-[docs/screenshots/result.png]
+[CN OSI Result](docs/screenshots/result.png])
 
 ### Chat History Sidebar
-[assets/chat-history.png]
+[Chat History](assets/chat-history.png)
 
 ### Settings / Preferences Modal
-[docs/screenshots/dashboard.png]
+[Dashboard](docs/screenshots/dashboard.png)
 
 ### Light Mode Interface
-[docs/screenshots/main-interface.png]
+[Dashboard](docs/screenshots/main-interface.png)
 
 </details>
 
