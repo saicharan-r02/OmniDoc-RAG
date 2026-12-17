@@ -61,16 +61,28 @@ class ChatRequest(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        import torch
-        torch.set_num_threads(1)
-        torch.set_grad_enabled(False)
-    except Exception:
-        pass
-    # warm up in the background so the port binds right away
-    threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
+    dense_cfg = (CONFIG.get("retrieval") or {}).get("dense", {})
+
+    if dense_cfg.get("enabled", True):
+        try:
+            import torch
+            torch.set_num_threads(1)
+            torch.set_grad_enabled(False)
+        except Exception:
+            pass
+
+    # Keep existing background warm-up
+    threading.Thread(
+        target=warm_up,
+        name="warm-up",
+        daemon=True
+    ).start()
+
     if not get_nvidia_api_key():
-        log.warning("NVIDIA_API_KEY is not set. Questions cannot be answered until it is added to .env or the host's environment.")
+        log.warning(
+            "NVIDIA_API_KEY is not set."
+        )
+
     log.info("OmniDoc-RAG API %s ready", VERSION)
     yield
 

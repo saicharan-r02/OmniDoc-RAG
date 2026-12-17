@@ -25,7 +25,7 @@ retrieval:
   relevance_threshold: 0.25  # minimum dense cosine similarity treated as "on topic"
   max_context_chars: 14000   # hard cap on the notes block sent to the LLM
   dense:
-    enabled: true            # semantic search (needs sentence-transformers + torch)
+    enabled: false            # semantic search (needs sentence-transformers + torch)
     weight: 1.0
   lexical:
     enabled: true            # exact-term search with BM25-style scoring
