@@ -1,7 +1,7 @@
 import Icon from "./Icon.jsx";
 import { SubjectCode } from "./SubjectBadge.jsx";
 
-export default function TopBar({ subject, onPickSubject, onOpenMenu, onExport, canExport, title }) {
+export default function TopBar({ subject, onPickSubject, onOpenMenu, onExport, canExport, title, onStory }) {
   return (
     <header className="topbar">
       <button type="button" className="icon-btn mobile-only" onClick={onOpenMenu} aria-label="Open menu">
@@ -16,6 +16,7 @@ export default function TopBar({ subject, onPickSubject, onOpenMenu, onExport, c
         <Icon name="chevron" size={16} />
       </button>
       <span className="spacer" />
+      <button type="button" className="ghost-btn" onClick={onStory}>How it works</button>
       {canExport && (
         <button type="button" className="ghost-btn" onClick={onExport} title="Download this explanation as a Markdown file">
           <Icon name="download" size={16} />

@@ -8,6 +8,10 @@ import "./styles/chat.css";
 import "./styles/markdown.css";
 import "./styles/overlays.css";
 
+import "./styles/studio.css";
+import { runIntro } from "./lib/intro.ts";
+
+runIntro("OmniDoc");
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <App />

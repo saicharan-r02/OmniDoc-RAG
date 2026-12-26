@@ -1,7 +1,11 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { claim, say, setVoice, voiceOn } from "../lib/speak.js";
 import { citedIds } from "../lib/markdown.js";
 import Icon, { Logo } from "./Icon.jsx";
 import Markdown from "./Markdown.jsx";
+import LifeLab from "./LifeLab.jsx";
+import Scene from "./Scene.jsx";
+import Visual from "./Visual.jsx";
 import Sources from "./Sources.jsx";
 import { SubjectBadge } from "./SubjectBadge.jsx";
 
@@ -20,6 +24,25 @@ function AnswerBlock({ message, question, subject, isLast, onRetry, onAsk, onSea
   const live = message.state === "streaming";
   const cited = citedIds(message.content);
 
+  const [tour, setTour] = useState(null); // "text" reads the answer, then "visual" plays
+  const wasLive = useRef(live);
+  const top = useRef(null);
+  const picture = useRef(null);
+  const startTour = () => { claim(() => setTour(null)); setTour("text"); };
+  useEffect(() => {
+    const finished = wasLive.current && !live && message.state !== "stopped" && !message.error && message.reason !== "out_of_scope";
+    wasLive.current = live;
+    if (finished && voiceOn()) startTour();
+  }, [live]);
+  useEffect(() => {
+    if (!tour) return;
+    const target = tour === "text" ? top : picture;
+    const scroll = setTimeout(() => target.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
+    const stop = tour === "text" ? say(message.content, () => setTour(message.visual ? "visual" : null), 1000) : null;
+    return () => { clearTimeout(scroll); stop?.(); };
+  }, [tour]);
+  const visualProps = { spec: message.visual, tour: tour === "visual", onDone: () => setTour(null) };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(message.content);
@@ -36,7 +59,7 @@ function AnswerBlock({ message, question, subject, isLast, onRetry, onAsk, onSea
   };
 
   return (
-    <div className="msg answer">
+    <div className="msg answer" ref={top}>
       <header className="msg-head">
         <span className="answer-mark">
           <Logo size={20} />
@@ -44,6 +67,14 @@ function AnswerBlock({ message, question, subject, isLast, onRetry, onAsk, onSea
         </span>
         <SubjectBadge subject={subject} />
       </header>
+
+      {tour && (
+        <p className="voice-bar" role="status">
+          <span className="pulse" />
+          {tour === "text" ? "Explaining the answer" : "Now showing it visually"}
+          <button type="button" onClick={() => setTour(null)}>Stop</button>
+        </p>
+      )}
 
       {live && message.status && !message.content && (
         <p className="status" role="status" aria-live="polite">
@@ -54,6 +85,18 @@ function AnswerBlock({ message, question, subject, isLast, onRetry, onAsk, onSea
 
       {message.content && <Markdown text={message.content} streaming={live} sources={message.sources} onCite={openSource} />}
       {live && message.content && <span className="caret" aria-hidden="true" />}
+
+      {live && message.drawing && (
+        <p className="status" role="status">
+          <span className="pulse" />
+          Building a real-life example
+        </p>
+      )}
+      {message.visual && (
+        <div ref={picture}>
+          {message.visual.type === "life" ? <LifeLab {...visualProps} /> : message.visual.scene ? <Scene {...visualProps} /> : <Visual {...visualProps} />}
+        </div>
+      )}
 
       {message.state === "stopped" && <p className="muted-note">Stopped.</p>}
 
@@ -92,6 +135,9 @@ function AnswerBlock({ message, question, subject, isLast, onRetry, onAsk, onSea
           <button type="button" className="ghost-btn" onClick={copy} aria-label="Copy explanation">
             <Icon name={copied ? "check" : "copy"} size={15} />
             {copied ? "Copied" : "Copy"}
+          </button>
+          <button type="button" className="ghost-btn" onClick={() => { setVoice(!tour); if (tour) setTour(null); else startTour(); }}>
+            {tour ? "Stop voice" : "Explain with voice"}
           </button>
           {isLast && (
             <button type="button" className="ghost-btn" onClick={onRetry} aria-label="Explain again">

@@ -35,6 +35,7 @@ retrieval:
 
 features:
   followups: true            # suggest 3 follow-up questions after each answer
+  visuals: true              # draw an explaining diagram under each answer (one extra model call)
   notes_only: true           # true: answers use only the notes. false: may add a labelled "Beyond your notes" section
   stream_reasoning: false    # reasoning text is never shown to students; keep false
 

@@ -10,6 +10,9 @@ from src.prompts.prompt_templates import (
     build_messages,
     build_rewrite_messages,
 )
+from src.rag.life import build_life_messages, parse_life
+from src.rag.scene import build_scene_messages, parse_scene
+from src.rag.visual import NOT_COVERED, fallback_visual
 from src.retrieval.retriever import assess_relevance, retrieve
 from src.utils.helpers import SUBJECT_METADATA, load_app_config, normalize_subject_name
 
@@ -166,6 +169,23 @@ def run_chat(question: str, subject: str = "All Subjects", history: Optional[Lis
     if failed or not text:
         yield done(False, "error")
         return
+
+    if features.get("visuals", True) and len(text) >= 200 and not NOT_COVERED.search(text[:400]):  # one-liners need no diagram
+        yield {"type": "visual_pending"}
+        visual = None
+        try:
+            visual = parse_scene(complete_chat(build_scene_messages(question, text, title), api_key=api_key, max_tokens=4096, timeout=60))
+            for _ in range(0 if visual else 1):  # no scene fits: tappable app example, with one retry
+                visual = parse_life(complete_chat(build_life_messages(question, text, title), api_key=api_key, max_tokens=4096, timeout=60))
+                if visual:
+                    break
+        except Exception:
+            log.debug("Diagram request failed, drawing from the answer", exc_info=True)
+        if not visual:
+            log.warning("Scene reply could not be used; check the utility models")
+        visual = visual or fallback_visual(question, text)
+        if visual:
+            yield {"type": "visual", "spec": visual}
 
     if features.get("followups", True):
         try:

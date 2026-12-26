@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pageTurn } from "./lib/turn.ts";
 import Composer from "./components/Composer.jsx";
 import MessageList from "./components/MessageList.jsx";
 import SettingsModal from "./components/SettingsModal.jsx";
@@ -12,7 +13,15 @@ import { getHealth, getSubjects } from "./lib/api.js";
 import { conversationToMarkdown, downloadText, safeFilename } from "./lib/export.js";
 import { ALL_SUBJECTS, indexSubjects } from "./lib/subjects.js";
 
+const Story = lazy(() => import("./components/Story.jsx"));
+const seenStory = () => { try { return Boolean(sessionStorage.getItem("story")); } catch { return true; } };
+
 export default function App() {
+  const [story, setStory] = useState(() => !seenStory());
+  const closeStory = useCallback(() => pageTurn(() => {
+    try { sessionStorage.setItem("story", "1"); } catch { /* storage blocked */ }
+    setStory(false);
+  }, "OmniDoc"), []);
   const { settings, update, rememberSubject } = useSettings();
   const chat = useChat();
 
@@ -107,10 +116,11 @@ export default function App() {
         activeId={chat.activeId}
         subjectsByKey={subjectsByKey}
         onSelect={(id) => {
-          chat.select(id);
-          setMenuOpen(false);
+          const open = () => { chat.select(id); setMenuOpen(false); };
+          if (id === chat.activeId) open();
+          else pageTurn(open, "OmniDoc");
         }}
-        onNew={newChat}
+        onNew={() => pageTurn(newChat, "New topic")}
         onDelete={chat.remove}
         onOpenSettings={() => setSettingsOpen(true)}
         theme={document.documentElement.dataset.theme}
@@ -126,6 +136,7 @@ export default function App() {
           onPickSubject={() => setPicker(true)}
           onOpenMenu={() => setMenuOpen(true)}
           onExport={exportChat}
+          onStory={() => pageTurn(() => setStory(true), "How it works")}
           canExport={hasMessages}
         />
 
@@ -165,6 +176,11 @@ export default function App() {
         />
       </main>
 
+      {story && (
+        <Suspense fallback={null}>
+          <Story subjects={categories.reduce((n, c) => n + c.subjects.length, 0)} onDone={closeStory} />
+        </Suspense>
+      )}
       {picker && <SubjectPicker categories={categories} current={subject.key} onPick={chooseSubject} onClose={() => setPicker(false)} />}
       {settingsOpen && (
         <SettingsModal

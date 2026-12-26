@@ -5,7 +5,7 @@ export default function Welcome({ subject, samples, recent, onAsk, onPickSubject
   return (
     <div className="welcome">
       <div className="welcome-inner">
-        <h1>What are you studying today?</h1>
+        <h1>{"What are you studying today?".split(" ").map((t, i) => <span key={t} style={{ "--i": i }}>{t} </span>)}</h1>
         <p className="lede">OmniDoc has been built from your course material. Ask about any topic and get a clear, exam-ready explanation, together with the notes it came from.</p>
 
         {(serverDown || unavailable) && (

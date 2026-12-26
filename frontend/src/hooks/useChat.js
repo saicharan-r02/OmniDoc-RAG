@@ -92,6 +92,12 @@ export function useChat() {
             buf.token += e.content;
             schedule();
             break;
+          case "visual_pending":
+            patch((m) => ({ ...m, drawing: true }));
+            break;
+          case "visual":
+            patch((m) => ({ ...m, visual: e.spec, drawing: false }));
+            break;
           case "followups":
             patch((m) => ({ ...m, followups: e.items }));
             break;
