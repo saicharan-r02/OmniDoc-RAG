@@ -6,6 +6,16 @@
 
 ---
 
+## Sample Video
+
+<video controls preload="metadata" width="720">
+  <source src="assets/video3-shelf-voice.mp4" type="video/mp4">
+</video>
+
+**Shelf Voice Demo** - [Watch or download the MP4](assets/video3-shelf-voice.mp4)
+
+---
+
 ## Highlights
 
 - **Hybrid Retrieval + RRF:** Embeds queries with `all-MiniLM-L6-v2` for dense vector search, runs BM25 keyword scoring in parallel, and merges both rankings with Reciprocal Rank Fusion.
