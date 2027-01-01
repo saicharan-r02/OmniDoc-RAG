@@ -1,9 +1,8 @@
-// Reads explanations aloud with the device's own voice.
 export const voiceOn = () => { try { return localStorage.getItem("omnidoc.voice") !== "off"; } catch { return true; } };
-export const setVoice = (on) => { try { localStorage.setItem("omnidoc.voice", on ? "on" : "off"); } catch { /* storage blocked */ } };
+export const setVoice = (on) => { try { localStorage.setItem("omnidoc.voice", on ? "on" : "off"); } catch { /* Storage is unavailable. */ } };
 
 let release = null;
-// Only one narration at a time: starting a new one stops the previous owner.
+// Only one narration can own speech at a time.
 export function claim(stop) {
   release?.();
   release = stop;
@@ -20,7 +19,6 @@ export function plain(markdown) {
 }
 
 let current = 0;
-// Speaks sentence by sentence, then calls done. Returns a stop function.
 export function say(text, done, minMs = 1500) {
   const synth = window.speechSynthesis;
   const mine = ++current;
@@ -38,7 +36,7 @@ export function say(text, done, minMs = 1500) {
     const go = () => { if (!moved && !stopped) { moved = true; clearTimeout(timer); next(i + 1); } };
     u.lang = "en";
     u.onend = u.onerror = go;
-    timer = setTimeout(go, 3000 + parts[i].length * 100); // some browsers never report the end
+    timer = setTimeout(go, 3000 + parts[i].length * 100); // Some browsers never report speech completion.
     synth.speak(u);
   };
   synth?.cancel();

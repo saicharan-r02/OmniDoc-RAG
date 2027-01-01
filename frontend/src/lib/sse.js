@@ -1,4 +1,4 @@
-// EventSource cannot send POST bodies or headers, so read the fetch stream by hand
+// Fetch is needed because EventSource cannot POST or set headers.
 
 export function createSSEParser(onEvent) {
   let buffer = "";
@@ -6,14 +6,14 @@ export function createSSEParser(onEvent) {
   function handleBlock(block) {
     const dataLines = [];
     for (const raw of block.split(/\r?\n/)) {
-      if (!raw || raw.startsWith(":")) continue; // comment / heartbeat
+      if (!raw || raw.startsWith(":")) continue; // SSE comments carry heartbeats.
       if (raw.startsWith("data:")) dataLines.push(raw.slice(5).replace(/^ /, ""));
     }
     if (!dataLines.length) return;
     try {
       onEvent(JSON.parse(dataLines.join("\n")));
     } catch {
-      /* ignore malformed frames */
+      /* Ignore malformed frames. */
     }
   }
 
@@ -51,7 +51,7 @@ export async function readSSE(body, onEvent) {
     try {
       reader.releaseLock();
     } catch {
-      /* already released */
+      /* The reader lock is already released. */
     }
   }
 }
