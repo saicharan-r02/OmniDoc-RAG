@@ -34,7 +34,7 @@ function CodeBlock({ children }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
-      /* clipboard blocked: nothing to do */
+      /* Clipboard access is unavailable. */
     }
   };
 

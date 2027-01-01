@@ -24,7 +24,7 @@ function AnswerBlock({ message, question, subject, isLast, onRetry, onAsk, onSea
   const live = message.state === "streaming";
   const cited = citedIds(message.content);
 
-  const [tour, setTour] = useState(null); // "text" reads the answer, then "visual" plays
+  const [tour, setTour] = useState(null);
   const wasLive = useRef(live);
   const top = useRef(null);
   const picture = useRef(null);
@@ -49,7 +49,7 @@ function AnswerBlock({ message, question, subject, isLast, onRetry, onAsk, onSea
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
-      /* clipboard unavailable */
+      /* Clipboard is unavailable. */
     }
   };
 
