@@ -50,7 +50,7 @@ class RateLimiter:
 
 def client_ip(forwarded_for: Optional[str], direct_host: Optional[str]) -> str:
     if forwarded_for:
-        # Render and most proxies put the real client first
+        # Proxies list the client IP first.
         first = forwarded_for.split(",")[0].strip()
         if first:
             return first
