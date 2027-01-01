@@ -90,7 +90,7 @@ def run_chat(question: str, subject: str = "All Subjects", history: Optional[Lis
     retrieval_cfg = cfg.get("retrieval") or {}
     limits = cfg.get("limits") or {}
     features = cfg.get("features") or {}
-    if strict is None:  # deployment-wide default; students do not see this switch
+    if strict is None:  # The default is deployment-wide, not a student setting.
         strict = bool(features.get("notes_only", True))
 
     subject = normalize_subject_name(subject) or "All Subjects"
@@ -115,7 +115,7 @@ def run_chat(question: str, subject: str = "All Subjects", history: Optional[Lis
 
     try:
         result = retrieve(search_text, subject)
-    except Exception as exc:  # never leak stack traces to the browser
+    except Exception as exc:  # Never expose stack traces to the browser.
         log.exception("Retrieval failed")
         yield public_error("retrieval_failed")
         yield done(False, "retrieval_failed")
@@ -163,19 +163,18 @@ def run_chat(question: str, subject: str = "All Subjects", history: Optional[Lis
             log.info("model fallback %s -> %s (%s)", event.get("from"), event.get("to"), event.get("reason"))
         elif kind == "model":
             log.info("answering with %s", event.get("model"))
-        # "thinking" and "finish" stay on the server
 
     text = "".join(answer).strip()
     if failed or not text:
         yield done(False, "error")
         return
 
-    if features.get("visuals", True) and len(text) >= 200 and not NOT_COVERED.search(text[:400]):  # one-liners need no diagram
+    if features.get("visuals", True) and len(text) >= 200 and not NOT_COVERED.search(text[:400]):  # Short answers need no diagram.
         yield {"type": "visual_pending"}
         visual = None
         try:
             visual = parse_scene(complete_chat(build_scene_messages(question, text, title), api_key=api_key, max_tokens=4096, timeout=60))
-            for _ in range(0 if visual else 1):  # no scene fits: tappable app example, with one retry
+            for _ in range(0 if visual else 1):  # Retry with a life example if no scene fits.
                 visual = parse_life(complete_chat(build_life_messages(question, text, title), api_key=api_key, max_tokens=4096, timeout=60))
                 if visual:
                     break
