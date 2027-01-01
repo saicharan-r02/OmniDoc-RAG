@@ -11,7 +11,7 @@ const blankAnswer = (subject) => ({
   sources: [],
   followups: [],
   status: "Looking through your notes",
-  state: "streaming", // streaming | done | error | stopped
+  state: "streaming",
   error: null,
   subject,
   ts: Date.now(),
@@ -25,7 +25,7 @@ const toHistory = (messages) =>
 
 export function useChat() {
   const [sessions, setSessions] = useState(loadSessions);
-  const [activeId, setActiveId] = useState(null); // null = fresh start (welcome screen)
+  const [activeId, setActiveId] = useState(null);
   const [streamingId, setStreamingId] = useState(null);
 
   const sessionsRef = useRef(sessions);
@@ -34,7 +34,6 @@ export function useChat() {
   sessionsRef.current = sessions;
   activeRef.current = activeId;
 
-  // debounced so it does not save on every streamed token
   useEffect(() => {
     const t = setTimeout(() => saveSessions(sessions), 700);
     return () => clearTimeout(t);
@@ -125,7 +124,6 @@ export function useChat() {
       } finally {
         if (frame) cancelAnimationFrame(frame);
         flush();
-        // stream closed without a "done" frame
         patch((m) =>
           m.state === "streaming"
             ? { ...m, state: m.content ? "done" : "error", status: null, error: m.content ? m.error : m.error || { code: "empty", message: "OmniDoc closed the connection before answering. Please try again." } }
