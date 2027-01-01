@@ -8,7 +8,6 @@ const CURVES = {
   s: (x) => 1 / (1 + Math.exp(-10 * (x - 0.5))), inverse: (x) => 0.1 / (x + 0.1),
 };
 
-// Drawn line icons for places, initials for people.
 const ICONS = [[/phone|mobile/i, "M8 3h8v18H8zM11 18h2"], [/router|wi-?fi/i, "M4 14h16v6H4zM8 17h.1M8 9a6 6 0 018 0"], [/server|web/i, "M5 4h14v7H5zM5 13h14v7H5zM8 7.5h.1M8 16.5h.1"], [/dns|data|disk/i, "M5 6c0-4 14-4 14 0v12c0 4-14 4-14 0zM5 6c0 4 14 4 14 0"]];
 function Glyph({ name }) {
   const d = ICONS.find(([pattern]) => pattern.test(name))?.[1];

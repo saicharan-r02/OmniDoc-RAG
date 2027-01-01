@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 
-// Drifting note pages. The cursor pushes them aside and works as a highlighter lens.
 export default function PageField() {
   const ref = useRef(null);
   useEffect(() => {

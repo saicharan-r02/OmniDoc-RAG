@@ -4,7 +4,6 @@ import { replay } from "../lib/life.js";
 
 const TAG = { add: "NEW", update: "CHANGED", remove: "REMOVED", find: "FOUND" };
 
-// Before and after: how much work each way takes. Numbers are illustrative.
 function Race({ c }) {
   const [step, setStep] = useState(0);
   const [on, setOn] = useState(false);

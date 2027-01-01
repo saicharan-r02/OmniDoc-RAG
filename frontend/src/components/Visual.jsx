@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { claim, say } from "../lib/speak.js";
 
-// A diagram that explains the answer: pick a part, or play it step by step.
 export default function Visual({ spec, tour, onDone }) {
   const { type, title, nodes } = spec;
   const [at, setAt] = useState(0);
