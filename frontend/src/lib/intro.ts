@@ -1,6 +1,6 @@
 export function runIntro(name: string) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  try { if (sessionStorage.getItem('intro')) return; sessionStorage.setItem('intro', '1'); } catch { /* storage blocked */ }
+  try { if (sessionStorage.getItem('intro')) return; sessionStorage.setItem('intro', '1'); } catch { /* Storage is unavailable. */ }
   const el = document.createElement('div');
   el.className = 'intro';
   el.setAttribute('aria-hidden', 'true');

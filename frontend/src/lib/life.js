@@ -1,4 +1,3 @@
-// Replay the tapped actions over the starting rows.
 export function replay(spec, taps) {
   let rows = spec.rows.map((cells) => ({ cells, tag: "" }));
   for (const i of taps) {

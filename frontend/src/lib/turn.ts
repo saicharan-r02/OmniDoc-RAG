@@ -1,4 +1,3 @@
-// Page transition: a slanted sheet covers the screen, the view changes, the sheet leaves.
 export function pageTurn(change: () => void, label = '') {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
   const el = document.createElement('div');
