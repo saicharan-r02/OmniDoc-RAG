@@ -18,29 +18,29 @@ chunking:
   chunk_overlap: 200
 
 retrieval:
-  top_k: 10                  # passages sent to the LLM
-  candidate_pool: 40         # candidates gathered per retriever before fusion
+  top_k: 10                  # Passages sent to the LLM.
+  candidate_pool: 40         # Candidates per retriever before fusion.
   min_context_length: 60
   keyword_min_length: 4
-  relevance_threshold: 0.25  # minimum dense cosine similarity treated as "on topic"
-  max_context_chars: 14000   # hard cap on the notes block sent to the LLM
+  relevance_threshold: 0.25  # Minimum dense similarity treated as relevant.
+  max_context_chars: 14000   # Maximum notes characters sent to the LLM.
   dense:
-    enabled: false            # semantic search (needs sentence-transformers + torch)
+    enabled: false            # Requires sentence-transformers and torch.
     weight: 1.0
   lexical:
-    enabled: true            # exact-term search with BM25-style scoring
+    enabled: true            # BM25-style exact-term search.
     weight: 1.0
     per_term_limit: 40
-  rewrite_followups: true    # turn "explain the second point" into a standalone query
+  rewrite_followups: true    # Rewrite follow-ups as standalone queries.
 
 features:
-  followups: true            # suggest 3 follow-up questions after each answer
-  visuals: true              # draw an explaining diagram under each answer (one extra model call)
-  notes_only: true           # true: answers use only the notes. false: may add a labelled "Beyond your notes" section
-  stream_reasoning: false    # reasoning text is never shown to students; keep false
+  followups: true
+  visuals: true              # Diagram generation adds a model call.
+  notes_only: true           # Keep answers grounded in the notes by default.
+  stream_reasoning: false    # Never show reasoning text to students.
 
 limits:
-  requests_per_minute: 30    # per client IP, protects your NVIDIA quota on public deployments
+  requests_per_minute: 30    # Limit each IP to protect public API quotas.
   max_history_messages: 8
 
 llm:
