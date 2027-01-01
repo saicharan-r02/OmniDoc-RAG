@@ -71,7 +71,6 @@ async def lifespan(app: FastAPI):
         except Exception:
             pass
 
-    # Keep existing background warm-up
     threading.Thread(
         target=warm_up,
         name="warm-up",
