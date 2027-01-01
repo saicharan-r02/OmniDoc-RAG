@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { progressOf, stage } from "../lib/stage.ts";
 
-// 640 pages of notes: loose pile -> subject stacks -> searchable sphere -> one cited answer.
 function build(scene, cam) {
   const N = 640, SHADES = [0.42, 0.54, 0.64, 0.74];
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.95, 0.04), new THREE.MeshLambertMaterial(), N);
@@ -12,7 +11,7 @@ function build(scene, cam) {
   let seed = 7;
   const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
   const pages = Array.from({ length: N }, (_, i) => {
-    const g = i % 4, hit = i % 64 === 0, h = i / 64; // exactly 10 hits, matching top_k
+    const g = i % 4, hit = i % 64 === 0, h = i / 64; // Ten hits match top_k.
     const y = 1 - (2 * (i + 0.5)) / N, a = i * 2.39996, q = Math.sqrt(1 - y * y);
     const ball = [Math.cos(a) * q * 5.6, y * 5.6, Math.sin(a) * q * 5.6, 0, Math.atan2(Math.cos(a), Math.sin(a)), 0, 0.7, 0.7];
     const keys = [
