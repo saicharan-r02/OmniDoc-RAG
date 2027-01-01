@@ -28,11 +28,11 @@ test("SSE parser ignores malformed JSON and flushes a trailing frame", () => {
 });
 
 test("readSSE decodes multi-byte characters split across chunks", async () => {
-  const text = "\u0928\u092e\u0938\u094d\u0924\u0947 \u2713 \u{1F4D8}"; // Devanagari, check mark, emoji
+  const text = "\u0928\u092e\u0938\u094d\u0924\u0947 \u2713 \u{1F4D8}"; // Multibyte text.
   const bytes = new TextEncoder().encode(`data: ${JSON.stringify({ type: "token", content: text })}\n\n`);
   const stream = new ReadableStream({
     start(c) {
-      c.enqueue(bytes.slice(0, 33)); // lands inside a multi-byte sequence
+      c.enqueue(bytes.slice(0, 33)); // Split a multibyte character.
       c.enqueue(bytes.slice(33));
       c.close();
     },
