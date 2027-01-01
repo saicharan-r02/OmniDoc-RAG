@@ -95,7 +95,6 @@
 .voice-bar{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 8px 8px 16px;border-radius:6px;background:var(--link);color:var(--surface);font:700 .85rem var(--font-ui)}
 .voice-bar .pulse{background:var(--surface)}.voice-bar button{margin-left:auto;padding:6px 16px;border:0;border-radius:6px;background:var(--surface);color:#fff;font:700 .8rem var(--font-ui);cursor:pointer}
 
-/* Plain study-tool look: white paper, ink text, one pen-blue accent. */
 :root{--in-bg:#1d1e20;--in-fg:#fff;--in-go:#14539a;--turn-font:var(--font-ui)}
 :root[data-theme="light"]{--bg:#fff;--bg-soft:#f6f6f4;--surface:#fff;--surface-2:#f6f6f4;--surface-3:#eeeeeb;--line:#e4e4e0;--line-strong:#c9c9c3;--text:#1d1e20;--text-2:#404246;--muted:#66686d;--link:#14539a;--code-bg:#f6f6f4}
 :root[data-theme="dark"]{--bg:#17181a;--bg-soft:#1c1d20;--surface:#1f2023;--surface-2:#26272b;--surface-3:#2e2f33;--line:#313237;--line-strong:#4a4c52;--text:#e7e7e4;--text-2:#c4c5c1;--muted:#96988f;--link:#8ab8ee;--code-bg:#141517}
