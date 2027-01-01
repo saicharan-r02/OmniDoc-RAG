@@ -19,7 +19,7 @@ const seenStory = () => { try { return Boolean(sessionStorage.getItem("story"));
 export default function App() {
   const [story, setStory] = useState(() => !seenStory());
   const closeStory = useCallback(() => pageTurn(() => {
-    try { sessionStorage.setItem("story", "1"); } catch { /* storage blocked */ }
+    try { sessionStorage.setItem("story", "1"); } catch { /* Storage is unavailable. */ }
     setStory(false);
   }, "OmniDoc"), []);
   const { settings, update, rememberSubject } = useSettings();

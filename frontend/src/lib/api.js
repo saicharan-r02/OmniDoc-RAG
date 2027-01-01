@@ -30,7 +30,7 @@ export async function streamChat(payload, { signal, onEvent }) {
       const body = await res.json();
       if (res.status === 429 && typeof body?.detail === "string") message = body.detail;
     } catch {
-      /* keep default */
+      /* Keep the fallback message. */
     }
     throw { kind: "http", status: res.status, message };
   }

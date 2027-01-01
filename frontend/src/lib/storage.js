@@ -26,13 +26,13 @@ function write(key, value) {
     localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch {
-    return false; // private mode or quota exceeded: the app still works for this tab
+    return false; // The app still works in private mode or after quota errors.
   }
 }
 
 export function loadSettings() {
   const stored = read(SETTINGS_KEY, {});
-  // Earlier builds kept an API key and model choice in the browser. Remove them for good.
+  // Remove credentials and model settings saved by older builds.
   if ("apiKey" in stored || "engine" in stored || "strict" in stored) {
     const { apiKey, engine, strict, ...clean } = stored;
     write(SETTINGS_KEY, clean);
