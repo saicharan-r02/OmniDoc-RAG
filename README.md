@@ -92,18 +92,14 @@ OmniDoc-RAG/
 git clone [https://github.com/saicharan-r02/OmniDoc-RAG.git](https://github.com/saicharan-r02/OmniDoc-RAG.git)
 cd OmniDoc-RAG
 
-# 1. Python environment
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 2. Environment variables (server-side only)
 cp .env.example .env                 # Set NVIDIA_API_KEY=nvapi-...
 
-# 3. Build frontend
 cd frontend && npm install && npm run build && cd ..
 
-# 4. Run
 python api.py                        # Open http://localhost:10000
 ```
 
