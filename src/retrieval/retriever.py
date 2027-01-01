@@ -275,7 +275,7 @@ def _content_terms(text: str) -> List[str]:
 
 
 def _case_variants(term: str) -> List[str]:
-    # Chroma's $contains is case sensitive
+    # Chroma's $contains is case-sensitive.
     t = term.strip()
     if not t:
         return []
@@ -450,7 +450,6 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
             passage.via.append(via)
         return passage
 
-    # dense
     dense_ranked: List[str] = []
     dense_cfg = cfg.get("dense", {}) or {}
     if dense_cfg.get("enabled", True) and (embed_fn is not None or dense_available()):
@@ -468,7 +467,6 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
                     _DENSE_STATE.update({"disabled": True, "error": str(exc)[:200]})
             log.warning("Dense retrieval unavailable, using lexical only: %s", exc)
 
-    # lexical
     lexical_ranked: List[str] = []
     lex_cfg = cfg.get("lexical", {}) or {}
     weights = _weighted_terms(raw_query, search_query)
@@ -507,7 +505,6 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
             result.note = "scope_fallback"
         return result
 
-    # fusion
     fused = _rrf([(dense_ranked, float(dense_cfg.get("weight", 1.0))),
                   (lexical_ranked, float(lex_cfg.get("weight", 1.0)))])
     best = max(fused.values()) if fused else 1.0
@@ -520,7 +517,6 @@ def retrieve(query: str, subject_filter: str = "All Subjects", k: Optional[int] 
         passage.score = base
     ordered = sorted(candidates.values(), key=lambda p: p.score, reverse=True)
 
-    # near duplicates and size cap
     selected: List[Passage] = []
     shingles: List[Set[str]] = []
     used_chars = 0
