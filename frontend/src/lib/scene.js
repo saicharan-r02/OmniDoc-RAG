@@ -1,4 +1,4 @@
-// Turns a scene spec into steps. Queue and shelf steps are computed here, so the sums are always right.
+// Simulate queue and shelf steps to keep totals consistent.
 export function frames(s) {
   const out = [];
   if (s.type === "queue") {

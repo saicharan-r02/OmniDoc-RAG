@@ -10,7 +10,7 @@ export const progressOf = (el: HTMLElement) => () => {
 export function stage(canvas: HTMLCanvasElement, progress: () => number, build: (s: THREE.Scene, c: THREE.PerspectiveCamera) => World) {
   let renderer: THREE.WebGLRenderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
-  catch { return () => {}; } // no WebGL: the chapter text still tells the story
+  catch { return () => {}; } // The chapter text still works without WebGL.
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
   const world = build(scene, cam);
