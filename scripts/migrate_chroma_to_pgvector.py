@@ -1,11 +1,3 @@
-"""Copy the local ChromaDB collection into Postgres + pgvector.
-
-    python scripts/migrate_chroma_to_pgvector.py                 # copy, then verify
-    python scripts/migrate_chroma_to_pgvector.py --reset         # empty the table first
-    python scripts/migrate_chroma_to_pgvector.py --verify-only   # compare counts only
-
-Reads DATABASE_URL from .env. Embeddings are copied as-is, so re-running resumes an interrupted copy.
-"""
 import argparse
 import os
 import sys
