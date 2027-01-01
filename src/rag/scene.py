@@ -1,4 +1,3 @@
-"""Picks and validates one of five animated scenes for an answer."""
 import json
 
 from src.rag.life import build_life_messages
