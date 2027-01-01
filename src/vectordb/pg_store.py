@@ -18,7 +18,7 @@ def vector_literal(values: Any) -> str:
 
 
 def clean_text(text: str) -> str:
-    # Postgres rejects NUL bytes and PDF extraction sometimes produces them
+    # PostgreSQL text cannot contain NUL bytes.
     return (text or "").replace("\x00", "")
 
 
@@ -46,7 +46,7 @@ def build_tsquery_text(variants: List[str]) -> str:
 
 
 class _Collection:
-    # so store.collection.count() works the same as on the Chroma store
+    # Preserve the Chroma collection count interface.
     def __init__(self, store: "PgVectorStore"):
         self._store = store
 
@@ -67,7 +67,7 @@ class PgVectorStore:
                 self.ensure_schema()
             self.collection = _Collection(self)
             log.info("PgVectorStore ready: chunks=%s", self.count())
-        except Exception as exc:  # never include the connection string in logs
+        except Exception as exc:  # Never log the connection string.
             log.error("Postgres vector store unavailable: %s", exc.__class__.__name__ + ": " + str(exc).split("\n")[0][:200])
             self.collection = None
 
@@ -84,9 +84,9 @@ class PgVectorStore:
             open=True,
             name="omnidoc",
             timeout=30,
-            # autocommit + no server-side prepared statements: required behind Neon/Supabase poolers (PgBouncer)
+            # Poolers require autocommit and no server-side prepared statements.
             kwargs={"autocommit": True, "prepare_threshold": None, "connect_timeout": 15},
-            # Neon suspends idle compute; discard dead connections instead of failing the request
+            # Discard connections closed while the database was idle.
             check=ConnectionPool.check_connection,
         )
         pool.wait(timeout=20)
