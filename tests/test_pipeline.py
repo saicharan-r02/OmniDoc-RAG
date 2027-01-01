@@ -107,7 +107,6 @@ class PipelineTests(unittest.TestCase):
         with mock.patch.object(pl, "retrieve", return_value=fake_result()), mock.patch.object(pl, "stream_chat", llm_events("ok")), \
              mock.patch.object(pl, "complete_chat", side_effect=lambda *a, **k: called.append(1) or "[]"):
             self.collect("Explain the complete three-way handshake used by TCP connections in detail", history=[])
-        # only the follow-up suggestion call, never a rewrite
         self.assertEqual(len(called), 1)
 
     def test_database_outage_is_reported_as_unavailable_not_as_missing_notes(self):
