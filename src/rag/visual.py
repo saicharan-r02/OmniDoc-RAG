@@ -1,4 +1,3 @@
-"""Turns a finished answer into a small, validated diagram spec."""
 import json
 import re
 from typing import Any, Dict, List, Optional
@@ -28,7 +27,6 @@ def _text(value: Any, limit: int) -> str:
 
 
 def clean(spec: Any) -> Optional[Dict[str, Any]]:
-    """Accept only the shape the browser knows how to draw."""
     if not isinstance(spec, dict) or spec.get("type") not in TYPES or not isinstance(spec.get("nodes"), list):
         return None
     nodes = []
@@ -57,7 +55,6 @@ NOT_COVERED = re.compile(r"(do|does) not (cover|define|mention|include)|not cove
 
 
 def fallback_visual(question: str, answer: str) -> Optional[Dict[str, Any]]:
-    """No model needed: draw the answer's own steps, bullets, table rows or sentences."""
     lines = [line.strip() for line in answer.splitlines() if line.strip()]
     kind, parts = "flow", [m.group(1) for line in lines if (m := re.match(r"\d+[.)]\s+(.+)", line))]
     if len(parts) < 2:
