@@ -1,4 +1,3 @@
-"""A tappable real-life example of an answer: an everyday app plus the data behind it."""
 import json
 from typing import Any, Dict, List, Optional
 
@@ -26,7 +25,6 @@ def build_life_messages(question: str, answer: str, subject_title: str) -> List[
 
 
 def parse_life(raw: str) -> Optional[Dict[str, Any]]:
-    """Return a spec the browser can safely play, or None."""
     try:
         data = json.loads(raw[raw.index("{") : raw.rindex("}") + 1])
         columns = [_text(str(c), 24) for c in data["columns"]][:4]
