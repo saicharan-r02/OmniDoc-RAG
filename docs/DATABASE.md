@@ -30,7 +30,7 @@ Size estimate for about 36,000 chunks: roughly 150 to 250 MB including indexes. 
    and must keep `sslmode=require`. The pooled host (`-pooler`) works.
 2. **Install and configure.** From the project folder:
    ```bash
-   pip install -r requirements.txt          # adds psycopg
+   pip install -r requirements.txt
    ```
    Add the line to your `.env`:
    ```
