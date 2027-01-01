@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// dev server proxies /api to FastAPI; the production build is served by api.py
+// Proxy API requests in development.
 const API = process.env.VITE_API_PROXY || "http://localhost:10000";
 
 export default defineConfig({
